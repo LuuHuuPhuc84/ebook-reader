@@ -18,6 +18,7 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.text.Editable
@@ -446,18 +447,31 @@ class ReaderActivity : AppCompatActivity() {
                     return true
                 }
 
-                // Clean tap clears edge selection mode first, then handles page turn / toolbar toggle
+                // Clean tap: first check if tapping an <a> link inside the book (TOC/footnote!),
+                // otherwise clear edge selection / turn page / toggle overlay
                 if (ev.actionMasked == MotionEvent.ACTION_UP && elapsed < 320 && !movedTooFar) {
                     if (allowEdgeSelection) {
                         allowEdgeSelection = false
                         webView.evaluateJavascript("if (window.__setSelectable) window.__setSelectable(false);", null)
                         return true
                     }
+                    val density = resources.displayMetrics.density.coerceAtLeast(1f)
+                    val cssX = ev.x / density
+                    val cssY = ev.y / density
                     val rx = ev.x / width
-                    when {
-                        rx < 0.28f -> turnPagePrev()
-                        rx > 0.72f -> turnPageNext()
-                        else -> toggleOverlay()
+                    webView.evaluateJavascript(
+                        "(function(){ var el = document.elementFromPoint($cssX, $cssY); var a = el && el.closest ? el.closest('a[href]') : null; return a ? a.href : ''; })()"
+                    ) { result ->
+                        val href = result?.trim('"')?.replace("\\/", "/")?.takeIf { it.isNotBlank() && it != "null" }
+                        if (href != null) {
+                            handleVirtualLink(href)
+                        } else {
+                            when {
+                                rx < 0.28f -> turnPagePrev()
+                                rx > 0.72f -> turnPageNext()
+                                else -> toggleOverlay()
+                            }
+                        }
                     }
                     return true
                 }
@@ -570,11 +584,54 @@ class ReaderActivity : AppCompatActivity() {
         }
     }
 
+    private fun handleVirtualLink(rawUrl: String) {
+        try {
+            val uri = android.net.Uri.parse(rawUrl)
+            val host = uri.host ?: return
+            if (!host.equals(VIRTUAL_HOST, ignoreCase = true)) return
+            val doc = document ?: return
+            val path = uri.encodedPath?.trimStart('/').orEmpty()
+            val frag = uri.fragment?.takeIf { it.isNotBlank() }
+            val targetIdx = if (path.isBlank()) currentChapter else doc.findChapterIndex(path)
+            if (targetIdx >= 0) {
+                loadChapter(targetIdx, 0f, fragment = frag)
+            } else if (!frag.isNullOrBlank()) {
+                loadChapter(currentChapter, 0f, fragment = frag)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     private fun toggleOverlay() {
         overlayVisible = !overlayVisible
         val vis = if (overlayVisible) View.VISIBLE else View.GONE
         topBar.visibility = vis
         bottomBar.visibility = vis
+        applySystemBarsVisibility(show = overlayVisible)
+    }
+
+    private fun applySystemBarsVisibility(show: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.insetsController?.let { ctrl ->
+                ctrl.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (show) {
+                    ctrl.show(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                } else {
+                    ctrl.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                }
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = if (show) {
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            } else {
+                View.SYSTEM_UI_FLAG_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            }
+        }
     }
 
     private fun effectiveBrightness(): Float {
@@ -624,6 +681,7 @@ class ReaderActivity : AppCompatActivity() {
         val lp = window.attributes
         lp.screenBrightness = if (prefs.brightness in 0.01f..1.0f) prefs.brightness else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         window.attributes = lp
+        applySystemBarsVisibility(show = overlayVisible)
     }
 
     private fun applyThemeChrome() {
@@ -1473,19 +1531,47 @@ class ReaderActivity : AppCompatActivity() {
                     if (window.AndroidReader) window.AndroidReader.onTtsChapterEnd();
                     return;
                 }
-                // Start from the FIRST paragraph currently visible on screen!
-                var startIdx = 0;
-                for (var i = 0; i < ttsBlocks.length; i++) {
-                    var r = ttsBlocks[i].getBoundingClientRect();
-                    if (paged) {
-                        if (r.right > 20 && r.left >= -pageWidth * 0.2) { startIdx = i; break; }
-                    } else {
-                        if (r.bottom > 24 && r.top < window.innerHeight) { startIdx = i; break; }
+                // Find the EXACT block currently visible near the top of this screen/page!
+                var startBlockIdx = -1;
+                var hitEl = null;
+                for (var sy = 24; sy <= Math.min(260, window.innerHeight * 0.55); sy += 24) {
+                    var el = document.elementFromPoint(window.innerWidth * 0.5, sy);
+                    if (el && el !== document.body && el !== document.documentElement) {
+                        var candidate = el.closest ? el.closest('h1,h2,h3,h4,p,li,blockquote') : null;
+                        if (candidate && (candidate.innerText || '').trim().length > 0) {
+                            hitEl = candidate;
+                            break;
+                        }
                     }
                 }
-                ttsBlockIdx = startIdx;
+                if (hitEl) {
+                    for (var k = 0; k < ttsBlocks.length; k++) {
+                        if (ttsBlocks[k] === hitEl) { startBlockIdx = k; break; }
+                    }
+                }
+                if (startBlockIdx < 0) {
+                    startBlockIdx = 0;
+                    for (var i = 0; i < ttsBlocks.length; i++) {
+                        var r = ttsBlocks[i].getBoundingClientRect();
+                        if (paged) {
+                            if (r.right > 16 && r.left < pageWidth - 10) { startBlockIdx = i; break; }
+                        } else {
+                            if (r.bottom > 24 && r.top < window.innerHeight) { startBlockIdx = i; break; }
+                        }
+                    }
+                }
+                ttsBlockIdx = startBlockIdx;
                 ttsSentences = prepareBlock(ttsBlocks[ttsBlockIdx]);
+                // Pick the FIRST sentence inside this block that is ACTUALLY visible on page n!
                 ttsSentIdx = 0;
+                for (var s = 0; s < ttsSentences.length; s++) {
+                    var sr = ttsSentences[s].getBoundingClientRect();
+                    if (paged) {
+                        if (sr.right > 8 && sr.left >= -10 && sr.left < pageWidth) { ttsSentIdx = s; break; }
+                    } else {
+                        if (sr.bottom > 16 && sr.top < window.innerHeight) { ttsSentIdx = s; break; }
+                    }
+                }
                 focusAndSpeakCurrent();
             };
 
