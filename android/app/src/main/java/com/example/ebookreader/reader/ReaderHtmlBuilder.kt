@@ -23,17 +23,30 @@ object ReaderHtmlBuilder {
             """
             html, body {
                 height: 100vh !important;
+                width: 100vw !important;
                 overflow: hidden !important;
                 margin: 0 !important;
                 padding: 0 !important;
                 overscroll-behavior: none !important;
             }
+            #__ebook_viewport {
+                position: fixed !important;
+                top: 0 !important;
+                left: 0 !important;
+                right: 0 !important;
+                bottom: 0 !important;
+                overflow: hidden !important;
+                padding: 12px ${prefs.marginDp}px 12px ${prefs.marginDp}px !important;
+                background-color: ${t.bgHex} !important;
+                box-sizing: border-box !important;
+            }
             #__ebook_wrap {
-                box-sizing: border-box;
-                height: 100vh;
-                padding: 8px ${prefs.marginDp}px;
-                column-gap: ${prefs.marginDp * 2}px;
-                column-fill: auto;
+                height: 100% !important;
+                width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                column-gap: ${prefs.marginDp * 2}px !important;
+                column-fill: auto !important;
                 will-change: transform;
             }
             """.trimIndent()
@@ -79,8 +92,6 @@ object ReaderHtmlBuilder {
             div, section, article, main {
                 margin-left: 0 !important;
                 margin-right: 0 !important;
-                padding-left: 0 !important;
-                padding-right: 0 !important;
             }
             p {
                 margin: 0.08em 0 !important;
@@ -138,9 +149,11 @@ object ReaderHtmlBuilder {
             var paged = false;
             var curPage = 0;
             var totalPages = 1;
-            var pageWidth = window.innerWidth || 360;
-            var verticalPageMode = ${if (isVerticalPage) "true" else "false"};
             var marginPx = ${prefs.marginDp};
+            var gapPx = marginPx * 2;
+            var pageWidth = window.innerWidth || 360;
+            var pageStride = pageWidth;
+            var verticalPageMode = ${if (isVerticalPage) "true" else "false"};
             var lastFrac = 0;
 
             function getVisibleSnippet() {
@@ -215,13 +228,28 @@ object ReaderHtmlBuilder {
             // Live finger drag preview in horizontal paged mode
             window.__readerDrag = function(dxCssPx) {
                 if (!paged) return;
-                setWrapTransform(-curPage * pageWidth + dxCssPx, false);
+                setWrapTransform(-curPage * pageStride + dxCssPx, false);
             };
 
             window.__readerSnapBack = function() {
                 if (!paged) return;
-                setWrapTransform(-curPage * pageWidth, true);
+                setWrapTransform(-curPage * pageStride, true);
             };
+
+            function measurePagedLayout() {
+                var vp = document.getElementById('__ebook_viewport');
+                var wrap = document.getElementById('__ebook_wrap');
+                if (!wrap) return;
+                var innerW = vp ? (vp.clientWidth - marginPx * 2) : ((window.innerWidth || 360) - marginPx * 2);
+                innerW = Math.max(100, Math.floor(innerW));
+                pageWidth = innerW;
+                pageStride = innerW + gapPx;
+                wrap.style.columnWidth = innerW + 'px';
+                wrap.style.columnGap = gapPx + 'px';
+                wrap.style.width = innerW + 'px';
+                var sw = wrap.scrollWidth;
+                totalPages = Math.max(1, Math.round((sw + gapPx) / pageStride));
+            }
 
             function scrollToAnchorOrFrac(startFrac, anchorId, animate) {
                 var targetEl = null;
@@ -231,20 +259,16 @@ object ReaderHtmlBuilder {
                 if (paged) {
                     var wrap = document.getElementById('__ebook_wrap');
                     if (wrap) {
-                        pageWidth = window.innerWidth || 360;
-                        wrap.style.columnWidth = Math.max(100, pageWidth - marginPx * 2) + 'px';
-                        wrap.style.width = '100%';
-                        var sw = wrap.scrollWidth;
-                        totalPages = Math.max(1, Math.round(sw / pageWidth));
+                        measurePagedLayout();
                         if (targetEl) {
                             var rect = targetEl.getBoundingClientRect();
                             var wrapRect = wrap.getBoundingClientRect();
                             var offsetX = rect.left - wrapRect.left;
-                            curPage = Math.min(totalPages - 1, Math.max(0, Math.floor(offsetX / pageWidth)));
+                            curPage = Math.min(totalPages - 1, Math.max(0, Math.floor((offsetX + 4) / pageStride)));
                         } else {
                             curPage = Math.min(totalPages - 1, Math.max(0, Math.round(startFrac * (totalPages - 1))));
                         }
-                        setWrapTransform(-curPage * pageWidth, !!animate);
+                        setWrapTransform(-curPage * pageStride, !!animate);
                     }
                 } else {
                     if (targetEl) {
@@ -276,8 +300,8 @@ object ReaderHtmlBuilder {
                                 if (wrap) {
                                     var nr = nodes[i].getBoundingClientRect();
                                     var wr = wrap.getBoundingClientRect();
-                                    curPage = Math.min(totalPages - 1, Math.max(0, Math.floor((nr.left - wr.left) / pageWidth)));
-                                    setWrapTransform(-curPage * pageWidth, false);
+                                    curPage = Math.min(totalPages - 1, Math.max(0, Math.floor((nr.left - wr.left + 4) / pageStride)));
+                                    setWrapTransform(-curPage * pageStride, false);
                                 }
                             } else {
                                 nodes[i].scrollIntoView({ behavior: 'auto', block: 'start' });
@@ -380,10 +404,10 @@ object ReaderHtmlBuilder {
                     if (wrap) {
                         var rect = span.getBoundingClientRect();
                         var wrapRect = wrap.getBoundingClientRect();
-                        var targetPage = Math.min(totalPages - 1, Math.max(0, Math.floor((rect.left - wrapRect.left) / pageWidth)));
+                        var targetPage = Math.min(totalPages - 1, Math.max(0, Math.floor((rect.left - wrapRect.left + 4) / pageStride)));
                         if (targetPage !== curPage) {
                             curPage = targetPage;
-                            setWrapTransform(-curPage * pageWidth, true);
+                            setWrapTransform(-curPage * pageStride, true);
                         }
                     }
                 } else {
@@ -404,7 +428,7 @@ object ReaderHtmlBuilder {
                 if (paged) {
                     var wrap = document.getElementById('__ebook_wrap');
                     var wl = wrap ? wrap.getBoundingClientRect().left : 0;
-                    var mn = curPage * pageWidth;
+                    var mn = curPage * pageStride;
                     var mx = mn + pageWidth;
                     for (var i = 0; i < ttsSpans.length; i++) {
                         var r = ttsSpans[i].getBoundingClientRect();
@@ -441,7 +465,7 @@ object ReaderHtmlBuilder {
                 if (paged) {
                     if (curPage >= totalPages - 1) return true;
                     curPage++;
-                    setWrapTransform(-curPage * pageWidth, true);
+                    setWrapTransform(-curPage * pageStride, true);
                     reportProgress();
                     return false;
                 } else {
@@ -457,7 +481,7 @@ object ReaderHtmlBuilder {
                 if (paged) {
                     if (curPage <= 0) return true;
                     curPage--;
-                    setWrapTransform(-curPage * pageWidth, true);
+                    setWrapTransform(-curPage * pageStride, true);
                     reportProgress();
                     return false;
                 } else {
@@ -493,10 +517,10 @@ object ReaderHtmlBuilder {
             val openMatch = bodyOpen.find(html)
             val closeMatch = bodyClose.find(html)
             if (openMatch != null && closeMatch != null && closeMatch.range.first > openMatch.range.last) {
-                html = html.substring(0, closeMatch.range.first) + "</div>" + html.substring(closeMatch.range.first)
-                html = html.substring(0, openMatch.range.last + 1) + "<div id=\"__ebook_wrap\">" + html.substring(openMatch.range.last + 1)
+                html = html.substring(0, closeMatch.range.first) + "</div></div>" + html.substring(closeMatch.range.first)
+                html = html.substring(0, openMatch.range.last + 1) + "<div id=\"__ebook_viewport\"><div id=\"__ebook_wrap\">" + html.substring(openMatch.range.last + 1)
             } else {
-                html = "<div id=\"__ebook_wrap\">$html</div>"
+                html = "<div id=\"__ebook_viewport\"><div id=\"__ebook_wrap\">$html</div></div>"
             }
         }
 
