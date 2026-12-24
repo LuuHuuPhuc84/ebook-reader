@@ -53,6 +53,9 @@ interface BookDocument : Closeable {
     /** Returns a virtual URL path (e.g. "OEBPS/ch1.xhtml" or "chapter/0.html") for the chapter. */
     fun getChapterPath(index: Int): String
 
+    /** Finds chapter index matching a virtual URL path, or -1 if not a chapter. */
+    fun findChapterIndex(path: String): Int = -1
+
     /** Returns chapter HTML/XHTML bytes plus MIME type. */
     fun getChapterResource(index: Int): BookResource?
 
@@ -95,7 +98,7 @@ data class ReaderPrefs(
     val theme: ReaderTheme = ReaderTheme.SEPIA,
     val font: ReaderFont = ReaderFont.SERIF,
     val fontSizeSp: Int = 18,
-    val lineHeight: Float = 1.24f,
+    val lineHeight: Float = 1.15f,
     val marginDp: Int = 6,
     val justify: Boolean = true,
     val pagedMode: Boolean = false,

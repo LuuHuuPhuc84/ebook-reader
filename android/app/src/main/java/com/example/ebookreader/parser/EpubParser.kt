@@ -372,6 +372,13 @@ class EpubDocument(file: File, fallbackTitle: String) : BookDocument {
         return spinePaths[index.coerceIn(0, spinePaths.lastIndex)]
     }
 
+    override fun findChapterIndex(path: String): Int {
+        val clean = normalizePath(decodeUrlSafe(path.substringBefore('#').substringBefore('?'))).lowercase(Locale.ROOT)
+        return spineIndexMap[clean]
+            ?: spineIndexMap[clean.substringAfterLast('/')]
+            ?: -1
+    }
+
     override fun getChapterResource(index: Int): BookResource? {
         if (spinePaths.isEmpty()) {
             val html = "<html><body><p>Không tìm thấy nội dung trong file EPUB này.</p></body></html>"

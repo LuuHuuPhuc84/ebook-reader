@@ -13,7 +13,7 @@ class ReaderPrefsStore(context: Context) {
             theme = ReaderTheme.fromId(prefs.getString("theme", ReaderTheme.SEPIA.id)),
             font = ReaderFont.fromId(prefs.getString("font", ReaderFont.SERIF.id)),
             fontSizeSp = prefs.getInt("fontSizeSp", 18).coerceIn(14, 32),
-            lineHeight = prefs.getFloat("lineHeight", 1.24f).coerceIn(1.0f, 2.0f),
+            lineHeight = prefs.getFloat("lineHeight", 1.15f).coerceIn(1.0f, 2.0f),
             marginDp = prefs.getInt("marginDp", 6).coerceIn(4, 32),
             justify = prefs.getBoolean("justify", true),
             pagedMode = prefs.getBoolean("pagedMode", false),

@@ -301,8 +301,18 @@ class ReaderActivity : AppCompatActivity() {
             }
 
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                val url = request?.url?.toString() ?: return false
-                return !url.startsWith("https://$VIRTUAL_HOST/")
+                val uri = request?.url ?: return false
+                val host = uri.host ?: return true
+                if (!host.equals(VIRTUAL_HOST, ignoreCase = true)) return true
+                val doc = document ?: return true
+                val path = uri.encodedPath?.trimStart('/').orEmpty()
+                val frag = uri.fragment?.takeIf { it.isNotBlank() }
+                val targetIdx = if (path.isBlank()) currentChapter else doc.findChapterIndex(path)
+                if (targetIdx >= 0) {
+                    loadChapter(targetIdx, 0f, fragment = frag)
+                    return true
+                }
+                return false
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -669,6 +679,13 @@ class ReaderActivity : AppCompatActivity() {
                     val res = tts?.setLanguage(vi)
                     if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
                         tts?.language = Locale.getDefault()
+                        runOnUiThread {
+                            Toast.makeText(
+                                this,
+                                "Máy chưa cài giọng đọc Tiếng Việt! Vào Cài đặt → Ngôn ngữ → Chuyển văn bản thành giọng nói để tải Tiếng Việt.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
                     }
                     tts?.setSpeechRate(ttsSpeed)
                     tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -1236,28 +1253,34 @@ class ReaderActivity : AppCompatActivity() {
                 padding-right: 0 !important;
             }
             p {
-                margin: 0.16em 0 !important;
+                margin: 0.08em 0 !important;
                 padding: 0 !important;
             }
             br {
-                line-height: 0.7 !important;
+                line-height: 0.45 !important;
             }
-            p, div, span, li {
+            p, div, li {
                 color: ${t.textHex} !important;
                 background-color: transparent !important;
                 font-family: inherit !important;
                 line-height: inherit !important;
             }
+            span {
+                color: ${t.textHex} !important;
+                font-family: inherit !important;
+                line-height: inherit !important;
+            }
             h1, h2, h3, h4 {
                 color: ${t.textHex} !important;
-                line-height: 1.25 !important;
-                margin: 0.45em 0 0.2em 0 !important;
+                line-height: 1.2 !important;
+                margin: 0.4em 0 0.15em 0 !important;
                 text-align: left !important;
             }
-            .__tts_active {
-                background-color: ${if (t.isDark) "rgba(255, 209, 102, 0.30)" else "rgba(255, 209, 102, 0.62)"} !important;
+            body span.__tts_sent.__tts_active, .__tts_active {
+                background-color: ${if (t.isDark) "#6B5B1A" else "#FFE57F"} !important;
+                color: ${if (t.isDark) "#FFFFFF" else "#1F2329"} !important;
                 border-radius: 3px !important;
-                box-shadow: 0 0 0 2px ${if (t.isDark) "rgba(255, 209, 102, 0.30)" else "rgba(255, 209, 102, 0.62)"} !important;
+                padding: 1px 0 !important;
             }
             a { color: ${t.linkHex} !important; }
             img, svg {
@@ -1540,17 +1563,18 @@ class ReaderActivity : AppCompatActivity() {
         }
 
         val viewport = "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\"/>"
-        return when {
-            html.contains("</head>", ignoreCase = true) -> {
-                html.replaceFirst(Regex("(?i)</head>"), "$viewport\n$css\n</head>")
-                    .let {
-                        if (it.contains("</body>", ignoreCase = true)) {
-                            it.replaceFirst(Regex("(?i)</body>"), "$js\n</body>")
-                        } else it + js
-                    }
+        // Use plain indexOf/substring (NEVER Regex.replaceFirst) so backslashes like \n and \s in JS stay intact!
+        val headCloseIdx = html.indexOf("</head>", ignoreCase = true)
+        if (headCloseIdx >= 0) {
+            html = html.substring(0, headCloseIdx) + viewport + "\n" + css + "\n" + html.substring(headCloseIdx)
+            val bodyCloseIdx = html.lastIndexOf("</body>", ignoreCase = true)
+            return if (bodyCloseIdx >= 0) {
+                html.substring(0, bodyCloseIdx) + js + "\n" + html.substring(bodyCloseIdx)
+            } else {
+                html + "\n" + js
             }
-            else -> "<!DOCTYPE html><html><head><meta charset=\"utf-8\"/>$viewport$css</head><body>$html$js</body></html>"
         }
+        return "<!DOCTYPE html><html><head><meta charset=\"utf-8\"/>$viewport$css</head><body>$html$js</body></html>"
     }
 
     private inner class ReaderJsBridge {

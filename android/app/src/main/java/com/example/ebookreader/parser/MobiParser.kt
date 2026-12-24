@@ -351,6 +351,14 @@ class MobiDocument(file: File, fallbackTitle: String, override val format: Strin
 
     override fun getChapterPath(index: Int): String = "chapter/${index.coerceIn(0, chapters.lastIndex.coerceAtLeast(0))}.html"
 
+    override fun findChapterIndex(path: String): Int {
+        val clean = path.trimStart('/').substringBefore('#').substringBefore('?')
+        if (clean.startsWith("chapter/")) {
+            return clean.removePrefix("chapter/").removeSuffix(".html").toIntOrNull() ?: -1
+        }
+        return -1
+    }
+
     override fun getChapterResource(index: Int): BookResource? {
         if (chapters.isEmpty()) return null
         val safe = index.coerceIn(0, chapters.lastIndex)
