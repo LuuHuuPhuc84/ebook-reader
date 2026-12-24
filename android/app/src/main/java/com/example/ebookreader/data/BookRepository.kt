@@ -13,9 +13,10 @@ import java.util.Locale
 import java.util.UUID
 
 class BookRepository(private val context: Context) {
-    private val booksDir = File(context.filesDir, "books").apply { mkdirs() }
-    private val coversDir = File(context.filesDir, "covers").apply { mkdirs() }
-    private val libraryFile = File(context.filesDir, "library.json")
+    private val baseDir: File get() = AccountStore.profileDir(context)
+    private val booksDir: File get() = File(baseDir, "books").apply { mkdirs() }
+    private val coversDir: File get() = File(baseDir, "covers").apply { mkdirs() }
+    private val libraryFile: File get() = File(baseDir, "library.json")
 
     fun loadBooks(): MutableList<BookItem> {
         if (!libraryFile.exists()) return mutableListOf()
@@ -272,7 +273,7 @@ class BookRepository(private val context: Context) {
     }
 
     fun loadCustomShelves(): MutableList<String> {
-        val prefs = context.getSharedPreferences("shelves_prefs", Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences(AccountStore.shelvesPrefsName(context), Context.MODE_PRIVATE)
         val raw = prefs.getString("custom_shelves", "[]") ?: "[]"
         return try {
             val arr = JSONArray(raw)
@@ -290,7 +291,7 @@ class BookRepository(private val context: Context) {
     fun saveCustomShelves(shelves: List<String>) {
         val arr = JSONArray()
         shelves.map { it.trim() }.filter { it.isNotEmpty() }.distinct().forEach { arr.put(it) }
-        context.getSharedPreferences("shelves_prefs", Context.MODE_PRIVATE)
+        context.getSharedPreferences(AccountStore.shelvesPrefsName(context), Context.MODE_PRIVATE)
             .edit()
             .putString("custom_shelves", arr.toString())
             .apply()
@@ -331,7 +332,7 @@ class BookRepository(private val context: Context) {
         bookmarksFile(bookId).delete()
     }
 
-    private fun bookmarksFile(bookId: String): File = File(context.filesDir, "bookmarks_$bookId.json")
+    private fun bookmarksFile(bookId: String): File = File(baseDir, "bookmarks_$bookId.json")
 
     fun loadBookmarks(bookId: String): MutableList<BookmarkItem> {
         val file = bookmarksFile(bookId)

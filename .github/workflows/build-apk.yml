@@ -32,6 +32,8 @@ jobs:
         run: |
           gradle assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/ebook-lite.apk
+          echo "=== APK SHA-1 (for Google Cloud OAuth) ==="
+          keytool -printcert -jarfile app/build/outputs/apk/debug/ebook-lite.apk | grep -E "SHA1:|SHA256:" || true
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4

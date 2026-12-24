@@ -9,6 +9,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import com.example.ebookreader.data.AccountStore
 import com.example.ebookreader.data.SyncManager
 import com.google.android.gms.auth.GoogleAuthUtil
 import com.google.android.gms.auth.api.signin.GoogleSignIn
@@ -48,7 +49,16 @@ class SyncActivity : AppCompatActivity() {
         val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
         try {
             val account = task.getResult(ApiException::class.java)
+            val email = account.email
+            if (!email.isNullOrBlank()) {
+                AccountStore.setGoogleAccount(this, email, account.displayName)
+                val migrated = AccountStore.migrateLocalToActiveIfEmpty(this)
+                if (migrated > 0) {
+                    Toast.makeText(this, "Đã chuyển $migrated cuốn sách từ máy vào hồ sơ $email", Toast.LENGTH_SHORT).show()
+                }
+            }
             updateAccountUi(account)
+            refreshLastSyncText()
             runGoogleDriveSync(account)
         } catch (e: ApiException) {
             val msg = if (e.statusCode == 10) {
@@ -142,8 +152,10 @@ class SyncActivity : AppCompatActivity() {
 
         btnGoogleSignOut.setOnClickListener {
             signInClient.signOut().addOnCompleteListener {
+                AccountStore.switchToLocal(this)
                 updateAccountUi(null)
-                tvSyncStatus.text = "Đã đăng xuất tài khoản Google."
+                refreshLastSyncText()
+                tvSyncStatus.text = "Đã đăng xuất và quay về hồ sơ cục bộ trên máy (dữ liệu của từng tài khoản vẫn giữ riêng)."
             }
         }
 
@@ -171,12 +183,16 @@ class SyncActivity : AppCompatActivity() {
 
     private fun updateAccountUi(account: GoogleSignInAccount?) {
         if (account != null) {
-            tvGoogleAccount.text = "Đã kết nối: ${account.email ?: account.displayName ?: "Google"}"
+            val email = account.email ?: account.displayName ?: "Google"
+            if (!AccountStore.isSignedIn(this) && !account.email.isNullOrBlank()) {
+                AccountStore.setGoogleAccount(this, account.email!!, account.displayName)
+            }
+            tvGoogleAccount.text = "Hồ sơ riêng: $email"
             btnGoogleSync.text = "Đồng bộ ngay"
             btnGoogleSignOut.visibility = View.VISIBLE
         } else {
-            tvGoogleAccount.text = "Chưa đăng nhập tài khoản Google"
-            btnGoogleSync.text = "Đăng nhập & Đồng bộ"
+            tvGoogleAccount.text = "Đang dùng hồ sơ trên máy (chưa đăng nhập Google)"
+            btnGoogleSync.text = "Đăng nhập Google & Đồng bộ"
             btnGoogleSignOut.visibility = View.GONE
         }
     }
@@ -215,7 +231,7 @@ class SyncActivity : AppCompatActivity() {
 
     private fun saveLastSync(method: String) {
         val time = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date())
-        getSharedPreferences("sync_prefs", MODE_PRIVATE)
+        getSharedPreferences(AccountStore.syncPrefsName(this), MODE_PRIVATE)
             .edit()
             .putString("last_sync", "$time ($method)")
             .apply()
@@ -223,7 +239,7 @@ class SyncActivity : AppCompatActivity() {
     }
 
     private fun refreshLastSyncText() {
-        val last = getSharedPreferences("sync_prefs", MODE_PRIVATE).getString("last_sync", null)
+        val last = getSharedPreferences(AccountStore.syncPrefsName(this), MODE_PRIVATE).getString("last_sync", null)
         tvLastSync.text = if (last != null) "Lần đồng bộ cuối: $last" else "Lần đồng bộ cuối: chưa có"
     }
 }

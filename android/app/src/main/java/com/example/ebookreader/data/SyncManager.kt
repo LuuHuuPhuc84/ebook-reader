@@ -23,7 +23,7 @@ data class SyncResult(
 class SyncManager(private val context: Context) {
 
     private val repo = BookRepository(context)
-    private val filesDir: File get() = context.filesDir
+    private val filesDir: File get() = AccountStore.profileDir(context)
     private val booksDir: File get() = File(filesDir, "books").apply { mkdirs() }
     private val coversDir: File get() = File(filesDir, "covers").apply { mkdirs() }
 
