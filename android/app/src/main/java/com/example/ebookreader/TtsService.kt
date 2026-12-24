@@ -13,7 +13,7 @@ import androidx.core.app.NotificationCompat
 
 /**
  * Lightweight Foreground Service keeping TTS alive when the screen is off
- * or the user switches apps, with a persistent notification and Stop action.
+ * or the user switches apps, with Previous / Next / Stop controls.
  */
 class TtsService : Service() {
 
@@ -22,9 +22,13 @@ class TtsService : Service() {
         const val NOTIFICATION_ID = 4201
         const val ACTION_START = "com.example.ebookreader.TTS_START"
         const val ACTION_STOP = "com.example.ebookreader.TTS_STOP"
+        const val ACTION_PREV = "com.example.ebookreader.TTS_PREV"
+        const val ACTION_NEXT = "com.example.ebookreader.TTS_NEXT"
         const val EXTRA_TITLE = "extra_title"
         const val EXTRA_BOOK_ID = "extra_book_id"
         var onStopRequested: (() -> Unit)? = null
+        var onPrevChapterRequested: (() -> Unit)? = null
+        var onNextChapterRequested: (() -> Unit)? = null
     }
 
     private var wakeLock: PowerManager.WakeLock? = null
@@ -44,6 +48,12 @@ class TtsService : Service() {
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
+            }
+            ACTION_PREV -> {
+                onPrevChapterRequested?.invoke()
+            }
+            ACTION_NEXT -> {
+                onNextChapterRequested?.invoke()
             }
             ACTION_START -> {
                 val title = intent.getStringExtra(EXTRA_TITLE) ?: "Đang đọc sách"
@@ -72,6 +82,16 @@ class TtsService : Service() {
         }
     }
 
+    private fun serviceAction(action: String, reqCode: Int): PendingIntent {
+        val intent = Intent(this, TtsService::class.java).apply { this.action = action }
+        return PendingIntent.getService(
+            this,
+            reqCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
     private fun buildNotification(title: String, bookId: String?): Notification {
         val openIntent = Intent(this, ReaderActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -84,21 +104,15 @@ class TtsService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val stopIntent = Intent(this, TtsService::class.java).apply { action = ACTION_STOP }
-        val stopPending = PendingIntent.getService(
-            this,
-            1,
-            stopIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_headphones)
             .setContentTitle("Đang nghe: $title")
             .setContentText("eBoox Lite đang đọc thành tiếng")
             .setOngoing(true)
             .setContentIntent(openPending)
-            .addAction(android.R.drawable.ic_media_pause, "Dừng đọc", stopPending)
+            .addAction(android.R.drawable.ic_media_previous, "Trước", serviceAction(ACTION_PREV, 2))
+            .addAction(android.R.drawable.ic_media_pause, "Dừng", serviceAction(ACTION_STOP, 1))
+            .addAction(android.R.drawable.ic_media_next, "Sau", serviceAction(ACTION_NEXT, 3))
             .build()
     }
 
@@ -106,7 +120,7 @@ class TtsService : Service() {
         if (wakeLock?.isHeld == true) return
         val pm = getSystemService(POWER_SERVICE) as? PowerManager ?: return
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "eBooxLite::TtsWakeLock").apply {
-            acquire(2 * 60 * 60 * 1000L) // safety cap: 2 hours
+            acquire(2 * 60 * 60 * 1000L)
         }
     }
 

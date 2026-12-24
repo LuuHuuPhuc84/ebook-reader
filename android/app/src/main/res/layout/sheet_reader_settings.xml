@@ -1,263 +1,436 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@color/white">
+    android:background="@color/white"
+    android:orientation="vertical">
 
-    <LinearLayout
+    <com.google.android.material.tabs.TabLayout
+        android:id="@+id/settingsTabLayout"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        app:tabIndicatorColor="@color/brand_primary"
+        app:tabIndicatorHeight="3dp"
+        app:tabSelectedTextColor="@color/brand_primary"
+        app:tabTextColor="@color/text_secondary" />
+
+    <ScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="20dp">
+        android:maxHeight="360dp">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Tùy chỉnh đọc sách"
-            android:textColor="@color/text_primary"
-            android:textSize="18sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="Mẹo: Vuốt lên/xuống ở cạnh trái (hoặc giữ rồi vuốt) để chỉnh độ sáng nhanh."
-            android:textColor="@color/text_secondary"
-            android:textSize="12sp" />
-
-        <!-- Brightness -->
-        <TextView
-            android:id="@+id/tvBrightnessLabel"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="Độ sáng"
-            android:textColor="@color/text_primary"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-
-        <SeekBar
-            android:id="@+id/seekBrightness"
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:max="100"
-            android:progressTint="@color/brand_primary"
-            android:thumbTint="@color/brand_primary" />
+            android:padding="18dp">
 
-        <!-- Theme -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:text="Màu nền"
-            android:textColor="@color/text_primary"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            <!-- TAB 1: Hiển thị -->
+            <LinearLayout
+                android:id="@+id/panelDisplay"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:orientation="horizontal">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Màu nền"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
 
-            <Button
-                android:id="@+id/btnThemeLight"
-                style="?android:attr/buttonBarButtonStyle"
-                android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:backgroundTint="#FFFFFF"
-                android:text="Sáng"
-                android:textAllCaps="false"
-                android:textColor="#1F2329"
-                android:textSize="12sp" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
 
-            <Button
-                android:id="@+id/btnThemeSepia"
-                style="?android:attr/buttonBarButtonStyle"
-                android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:backgroundTint="#F4ECD8"
-                android:text="Sepia"
-                android:textAllCaps="false"
-                android:textColor="#433422"
-                android:textSize="12sp" />
+                    <Button
+                        android:id="@+id/btnThemeLight"
+                        style="?android:attr/buttonBarButtonStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="#FFFFFF"
+                        android:text="Sáng"
+                        android:textAllCaps="false"
+                        android:textColor="#1F2329"
+                        android:textSize="12sp" />
 
-            <Button
-                android:id="@+id/btnThemeGray"
-                style="?android:attr/buttonBarButtonStyle"
-                android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:backgroundTint="#E6E7EB"
-                android:text="Xám"
-                android:textAllCaps="false"
-                android:textColor="#26292E"
-                android:textSize="12sp" />
+                    <Button
+                        android:id="@+id/btnThemeSepia"
+                        style="?android:attr/buttonBarButtonStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="#F4ECD8"
+                        android:text="Sepia"
+                        android:textAllCaps="false"
+                        android:textColor="#433422"
+                        android:textSize="12sp" />
 
-            <Button
-                android:id="@+id/btnThemeDark"
-                style="?android:attr/buttonBarButtonStyle"
-                android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_weight="1"
-                android:backgroundTint="#16181D"
-                android:text="Tối"
-                android:textAllCaps="false"
-                android:textColor="#D6DAE2"
-                android:textSize="12sp" />
-        </LinearLayout>
+                    <Button
+                        android:id="@+id/btnThemeGray"
+                        style="?android:attr/buttonBarButtonStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="#E6E7EB"
+                        android:text="Xám"
+                        android:textAllCaps="false"
+                        android:textColor="#26292E"
+                        android:textSize="12sp" />
 
-        <!-- Font family -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:text="Phông chữ"
-            android:textColor="@color/text_primary"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+                    <Button
+                        android:id="@+id/btnThemeDark"
+                        style="?android:attr/buttonBarButtonStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="#16181D"
+                        android:text="Tối"
+                        android:textAllCaps="false"
+                        android:textColor="#D6DAE2"
+                        android:textSize="12sp" />
+                </LinearLayout>
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:orientation="horizontal">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:text="Phông chữ"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
 
-            <Button
-                android:id="@+id/btnFontSerif"
-                style="?android:attr/buttonBarButtonStyle"
-                android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:backgroundTint="#F3F4F6"
-                android:text="Serif"
-                android:textAllCaps="false"
-                android:textColor="@color/text_primary" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
 
-            <Button
-                android:id="@+id/btnFontSans"
-                style="?android:attr/buttonBarButtonStyle"
-                android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:backgroundTint="#F3F4F6"
-                android:text="Sans"
-                android:textAllCaps="false"
-                android:textColor="@color/text_primary" />
+                    <Button
+                        android:id="@+id/btnFontSerif"
+                        style="?android:attr/buttonBarButtonStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="#F3F4F6"
+                        android:text="Serif"
+                        android:textAllCaps="false"
+                        android:textColor="@color/text_primary" />
 
-            <Button
-                android:id="@+id/btnFontMono"
-                style="?android:attr/buttonBarButtonStyle"
-                android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_weight="1"
-                android:backgroundTint="#F3F4F6"
-                android:text="Mono"
-                android:textAllCaps="false"
-                android:textColor="@color/text_primary" />
-        </LinearLayout>
+                    <Button
+                        android:id="@+id/btnFontSans"
+                        style="?android:attr/buttonBarButtonStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="#F3F4F6"
+                        android:text="Sans"
+                        android:textAllCaps="false"
+                        android:textColor="@color/text_primary" />
 
-        <!-- Font Size -->
-        <TextView
-            android:id="@+id/tvFontSizeLabel"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:text="Cỡ chữ: 18"
-            android:textColor="@color/text_primary"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+                    <Button
+                        android:id="@+id/btnFontMono"
+                        style="?android:attr/buttonBarButtonStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="#F3F4F6"
+                        android:text="Mono"
+                        android:textAllCaps="false"
+                        android:textColor="@color/text_primary" />
+                </LinearLayout>
 
-        <SeekBar
-            android:id="@+id/seekFontSize"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:max="18"
-            android:progressTint="@color/brand_primary"
-            android:thumbTint="@color/brand_primary" />
+                <TextView
+                    android:id="@+id/tvFontSizeLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:text="Cỡ chữ: 18px"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
 
-        <!-- Line Height -->
-        <TextView
-            android:id="@+id/tvLineHeightLabel"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:text="Giãn dòng: 1.65"
-            android:textColor="@color/text_primary"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+                <SeekBar
+                    android:id="@+id/seekFontSize"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:max="18"
+                    android:progressTint="@color/brand_primary"
+                    android:thumbTint="@color/brand_primary" />
 
-        <SeekBar
-            android:id="@+id/seekLineHeight"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:max="12"
-            android:progressTint="@color/brand_primary"
-            android:thumbTint="@color/brand_primary" />
+                <TextView
+                    android:id="@+id/tvLineHeightLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Giãn dòng: 1.15"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
 
-        <!-- Margins -->
-        <TextView
-            android:id="@+id/tvMarginLabel"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:text="Lề trang: 18"
-            android:textColor="@color/text_primary"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+                <SeekBar
+                    android:id="@+id/seekLineHeight"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:max="20"
+                    android:progressTint="@color/brand_primary"
+                    android:thumbTint="@color/brand_primary" />
 
-        <SeekBar
-            android:id="@+id/seekMargin"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:max="34"
-            android:progressTint="@color/brand_primary"
-            android:thumbTint="@color/brand_primary" />
+                <TextView
+                    android:id="@+id/tvMarginLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Lề trang: 6px"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
 
-        <!-- Toggles -->
-        <androidx.appcompat.widget.SwitchCompat
-            android:id="@+id/swJustify"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:layout_marginTop="10dp"
-            android:text="Căn đều hai bên"
-            android:textColor="@color/text_primary" />
+                <SeekBar
+                    android:id="@+id/seekMargin"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:max="28"
+                    android:progressTint="@color/brand_primary"
+                    android:thumbTint="@color/brand_primary" />
 
-        <androidx.appcompat.widget.SwitchCompat
-            android:id="@+id/swPagedMode"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:text="Chế độ lật trang ngang (tắt = cuộn dọc)"
-            android:textColor="@color/text_primary" />
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/swJustify"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:layout_marginTop="6dp"
+                    android:text="Căn đều hai bên"
+                    android:textColor="@color/text_primary" />
+            </LinearLayout>
 
-        <androidx.appcompat.widget.SwitchCompat
-            android:id="@+id/swKeepScreenOn"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:text="Giữ sáng màn hình khi đọc"
-            android:textColor="@color/text_primary" />
+            <!-- TAB 2: Đọc & Lật -->
+            <LinearLayout
+                android:id="@+id/panelReading"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
 
-        <androidx.appcompat.widget.SwitchCompat
-            android:id="@+id/swLockOrientation"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:text="Khoá xoay màn hình"
-            android:textColor="@color/text_primary" />
+                <TextView
+                    android:id="@+id/tvBrightnessLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Độ sáng đọc sách"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
 
-        <androidx.appcompat.widget.SwitchCompat
-            android:id="@+id/swVolumeKeys"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:text="Dùng nút âm lượng để lật trang"
-            android:textColor="@color/text_primary" />
+                <SeekBar
+                    android:id="@+id/seekBrightness"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:max="100"
+                    android:progressTint="@color/brand_primary"
+                    android:thumbTint="@color/brand_primary" />
 
-    </LinearLayout>
-</ScrollView>
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Mẹo: Vuốt lên/xuống ở cạnh trái hoặc giữ giữa màn hình để chỉnh độ sáng nhanh."
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="Kiểu cuộn / lật trang"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnModeVertical"
+                        style="?android:attr/buttonBarButtonStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="42dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="#F3F4F6"
+                        android:text="Cuộn dọc"
+                        android:textAllCaps="false"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btnModePagedH"
+                        style="?android:attr/buttonBarButtonStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="42dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="#F3F4F6"
+                        android:text="Lật ngang"
+                        android:textAllCaps="false"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btnModePagedV"
+                        style="?android:attr/buttonBarButtonStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="42dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="#F3F4F6"
+                        android:text="Từng trang"
+                        android:textAllCaps="false"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/swKeepScreenOn"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:layout_marginTop="12dp"
+                    android:text="Giữ sáng màn hình khi đọc"
+                    android:textColor="@color/text_primary" />
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/swLockOrientation"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:text="Khoá xoay màn hình"
+                    android:textColor="@color/text_primary" />
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/swVolumeKeys"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:text="Nút âm lượng lật trang (khi tắt TTS)"
+                    android:textColor="@color/text_primary" />
+            </LinearLayout>
+
+            <!-- TAB 3: Giọng đọc (TTS) -->
+            <LinearLayout
+                android:id="@+id/panelTts"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tvTtsSpeedLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Tốc độ giọng đọc: 1.0x"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <SeekBar
+                    android:id="@+id/seekTtsSpeed"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:max="12"
+                    android:progressTint="@color/brand_primary"
+                    android:thumbTint="@color/brand_primary" />
+
+                <TextView
+                    android:id="@+id/tvSleepTimerStatus"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="Hẹn giờ tắt: đang tắt"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnSleepOff"
+                        style="?android:attr/buttonBarButtonStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="#F3F4F6"
+                        android:text="Tắt"
+                        android:textAllCaps="false"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btnSleep15"
+                        style="?android:attr/buttonBarButtonStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="#F3F4F6"
+                        android:text="15p"
+                        android:textAllCaps="false"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btnSleep30"
+                        style="?android:attr/buttonBarButtonStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="#F3F4F6"
+                        android:text="30p"
+                        android:textAllCaps="false"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btnSleep60"
+                        style="?android:attr/buttonBarButtonStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="#F3F4F6"
+                        android:text="60p"
+                        android:textAllCaps="false"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/swStopTtsOnSwipe"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:layout_marginTop="14dp"
+                    android:text="Tự dừng đọc khi vuốt/cuộn bằng tay"
+                    android:textColor="@color/text_primary" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="• Khi đang nghe TTS, nút Tăng/Giảm âm lượng sẽ chỉnh âm lượng giọng đọc.\n• Tự động dừng khi rút tai nghe, mất Bluetooth hoặc có cuộc gọi đến."
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </FrameLayout>
+    </ScrollView>
+</LinearLayout>

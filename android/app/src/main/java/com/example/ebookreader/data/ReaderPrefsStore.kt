@@ -4,11 +4,15 @@ import android.content.Context
 import com.example.ebookreader.model.ReaderFont
 import com.example.ebookreader.model.ReaderPrefs
 import com.example.ebookreader.model.ReaderTheme
+import com.example.ebookreader.model.ScrollMode
 
 class ReaderPrefsStore(context: Context) {
     private val prefs = context.getSharedPreferences("reader_prefs", Context.MODE_PRIVATE)
 
     fun load(): ReaderPrefs {
+        val legacyPaged = prefs.getBoolean("pagedMode", false)
+        val defaultMode = if (legacyPaged) ScrollMode.PAGED_HORIZONTAL else ScrollMode.VERTICAL
+        val mode = ScrollMode.fromId(prefs.getString("scrollMode", defaultMode.id))
         return ReaderPrefs(
             theme = ReaderTheme.fromId(prefs.getString("theme", ReaderTheme.SEPIA.id)),
             font = ReaderFont.fromId(prefs.getString("font", ReaderFont.SERIF.id)),
@@ -16,11 +20,14 @@ class ReaderPrefsStore(context: Context) {
             lineHeight = prefs.getFloat("lineHeight", 1.15f).coerceIn(1.0f, 2.0f),
             marginDp = prefs.getInt("marginDp", 6).coerceIn(4, 32),
             justify = prefs.getBoolean("justify", true),
-            pagedMode = prefs.getBoolean("pagedMode", false),
+            pagedMode = mode == ScrollMode.PAGED_HORIZONTAL,
+            scrollMode = mode,
             keepScreenOn = prefs.getBoolean("keepScreenOn", true),
             lockOrientation = prefs.getBoolean("lockOrientation", false),
             brightness = prefs.getFloat("brightness", -1f),
-            volumeKeysTurnPage = prefs.getBoolean("volumeKeysTurnPage", true)
+            volumeKeysTurnPage = prefs.getBoolean("volumeKeysTurnPage", true),
+            ttsSpeed = prefs.getFloat("ttsSpeed", 1.0f).coerceIn(0.6f, 2.5f),
+            stopTtsOnSwipe = prefs.getBoolean("stopTtsOnSwipe", true)
         )
     }
 
@@ -32,11 +39,14 @@ class ReaderPrefsStore(context: Context) {
             .putFloat("lineHeight", p.lineHeight)
             .putInt("marginDp", p.marginDp)
             .putBoolean("justify", p.justify)
-            .putBoolean("pagedMode", p.pagedMode)
+            .putBoolean("pagedMode", p.scrollMode == ScrollMode.PAGED_HORIZONTAL)
+            .putString("scrollMode", p.scrollMode.id)
             .putBoolean("keepScreenOn", p.keepScreenOn)
             .putBoolean("lockOrientation", p.lockOrientation)
             .putFloat("brightness", p.brightness)
             .putBoolean("volumeKeysTurnPage", p.volumeKeysTurnPage)
+            .putFloat("ttsSpeed", p.ttsSpeed)
+            .putBoolean("stopTtsOnSwipe", p.stopTtsOnSwipe)
             .apply()
     }
 }

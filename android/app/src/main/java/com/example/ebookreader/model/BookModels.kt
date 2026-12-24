@@ -94,6 +94,16 @@ enum class ReaderFont(val id: String, val displayName: String, val cssFamily: St
     }
 }
 
+enum class ScrollMode(val id: String, val displayName: String) {
+    VERTICAL("vertical", "Cuộn dọc"),
+    PAGED_HORIZONTAL("paged_h", "Lật ngang"),
+    VERTICAL_PAGE("paged_v", "Từng trang dọc");
+
+    companion object {
+        fun fromId(id: String?): ScrollMode = values().firstOrNull { it.id == id } ?: VERTICAL
+    }
+}
+
 data class ReaderPrefs(
     val theme: ReaderTheme = ReaderTheme.SEPIA,
     val font: ReaderFont = ReaderFont.SERIF,
@@ -102,8 +112,11 @@ data class ReaderPrefs(
     val marginDp: Int = 6,
     val justify: Boolean = true,
     val pagedMode: Boolean = false,
+    val scrollMode: ScrollMode = ScrollMode.VERTICAL,
     val keepScreenOn: Boolean = true,
     val lockOrientation: Boolean = false,
     val brightness: Float = -1f, // -1 = system default
-    val volumeKeysTurnPage: Boolean = true
+    val volumeKeysTurnPage: Boolean = true,
+    val ttsSpeed: Float = 1.0f,
+    val stopTtsOnSwipe: Boolean = true
 )

@@ -2,9 +2,15 @@ package com.example.ebookreader
 
 import android.annotation.SuppressLint
 import android.app.AlertDialog
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.graphics.Color
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -49,6 +55,7 @@ import com.example.ebookreader.model.BookmarkItem
 import com.example.ebookreader.model.ReaderFont
 import com.example.ebookreader.model.ReaderPrefs
 import com.example.ebookreader.model.ReaderTheme
+import com.example.ebookreader.model.ScrollMode
 import com.example.ebookreader.parser.BookOpener
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.tabs.TabLayout
@@ -118,6 +125,29 @@ class ReaderActivity : AppCompatActivity() {
     private var ttsPlaying = false
     private var ttsSpeed = 1.0f
     private var ttsQueue: MutableList<String> = mutableListOf()
+    private var audioManager: AudioManager? = null
+    private var audioFocusReq: AudioFocusRequest? = null
+    private var noisyReceiverRegistered = false
+    private val noisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && ttsPlaying) {
+                stopTts()
+                Toast.makeText(this@ReaderActivity, "Đã ngắt tai nghe — tạm dừng đọc", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { focus ->
+        when (focus) {
+            AudioManager.AUDIOFOCUS_LOSS,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                if (ttsPlaying) {
+                    stopTts()
+                    Toast.makeText(this@ReaderActivity, "Có âm thanh khác / cuộc gọi — đã tạm dừng đọc", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
     private var sleepTimerMinutes = 0
     private val sleepTimerRunnable = Runnable {
         if (ttsPlaying) {
@@ -190,6 +220,8 @@ class ReaderActivity : AppCompatActivity() {
         repo = BookRepository(this)
         prefsStore = ReaderPrefsStore(this)
         prefs = prefsStore.load()
+        ttsSpeed = prefs.ttsSpeed
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         touchSlop = ViewConfiguration.get(this).scaledTouchSlop
 
         val bookId = intent.getStringExtra(EXTRA_BOOK_ID)
@@ -419,6 +451,11 @@ class ReaderActivity : AppCompatActivity() {
                     showBrightnessHud(next)
                     lastY = ev.y
                     return true // consume event so WebView doesn't scroll while adjusting brightness
+                }
+                // Stop TTS when user manually swipes/scrolls to read elsewhere
+                if (ttsPlaying && prefs.stopTtsOnSwipe && (abs(dy) > touchSlop * 2.5f || abs(dx) > touchSlop * 2.5f)) {
+                    stopTts()
+                    Toast.makeText(this, "Đã dừng đọc thành tiếng", Toast.LENGTH_SHORT).show()
                 }
                 return false
             }
@@ -771,7 +808,30 @@ class ReaderActivity : AppCompatActivity() {
     private fun startTtsForCurrentChapter() {
         ttsPlaying = true
         btnTts.setColorFilter(Color.parseColor("#FF3B5C"))
+        requestTtsAudioFocus()
+        registerNoisyReceiver()
         TtsService.onStopRequested = { runOnUiThread { stopTts() } }
+        TtsService.onPrevChapterRequested = {
+            runOnUiThread {
+                if (currentChapter > 0) {
+                    loadChapter(currentChapter - 1, 0f)
+                    mainHandler.postDelayed({
+                        if (ttsPlaying) webView.evaluateJavascript("if (window.__ttsStart) window.__ttsStart();", null)
+                    }, 900L)
+                }
+            }
+        }
+        TtsService.onNextChapterRequested = {
+            runOnUiThread {
+                val doc = document ?: return@runOnUiThread
+                if (currentChapter < doc.chapterCount - 1) {
+                    loadChapter(currentChapter + 1, 0f)
+                    mainHandler.postDelayed({
+                        if (ttsPlaying) webView.evaluateJavascript("if (window.__ttsStart) window.__ttsStart();", null)
+                    }, 900L)
+                }
+            }
+        }
         try {
             val svc = Intent(this, TtsService::class.java).apply {
                 action = TtsService.ACTION_START
@@ -820,11 +880,64 @@ class ReaderActivity : AppCompatActivity() {
         btnTts.clearColorFilter()
         mainHandler.removeCallbacks(sleepTimerRunnable)
         TtsService.onStopRequested = null
+        TtsService.onPrevChapterRequested = null
+        TtsService.onNextChapterRequested = null
+        unregisterNoisyReceiver()
+        abandonTtsAudioFocus()
         try {
             stopService(Intent(this, TtsService::class.java))
         } catch (_: Exception) {
         }
         webView.evaluateJavascript("if (window.__ttsStop) window.__ttsStop();", null)
+    }
+
+    private fun registerNoisyReceiver() {
+        if (noisyReceiverRegistered) return
+        try {
+            registerReceiver(noisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+            noisyReceiverRegistered = true
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun unregisterNoisyReceiver() {
+        if (!noisyReceiverRegistered) return
+        try {
+            unregisterReceiver(noisyReceiver)
+        } catch (_: Exception) {
+        }
+        noisyReceiverRegistered = false
+    }
+
+    private fun requestTtsAudioFocus() {
+        val am = audioManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                .setOnAudioFocusChangeListener(audioFocusListener)
+                .build()
+            audioFocusReq = req
+            am.requestAudioFocus(req)
+        } else {
+            @Suppress("DEPRECATION")
+            am.requestAudioFocus(audioFocusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+        }
+    }
+
+    private fun abandonTtsAudioFocus() {
+        val am = audioManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            audioFocusReq?.let { am.abandonAudioFocusRequest(it) }
+            audioFocusReq = null
+        } else {
+            @Suppress("DEPRECATION")
+            am.abandonAudioFocus(audioFocusListener)
+        }
     }
 
     private fun showTtsSpeedDialog() {
@@ -853,6 +966,8 @@ class ReaderActivity : AppCompatActivity() {
                 if (i < 5) {
                     ttsSpeed = speeds[i]
                     tts?.setSpeechRate(ttsSpeed)
+                    prefs = prefs.copy(ttsSpeed = ttsSpeed)
+                    prefsStore.save(prefs)
                     Toast.makeText(this, "Đã đặt ${options[i]}", Toast.LENGTH_SHORT).show()
                 } else {
                     val mins = timers[i - 5]
@@ -954,6 +1069,10 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // When TTS is playing, let Volume Up/Down adjust TTS audio volume normally!
+        if (ttsPlaying) {
+            return super.dispatchKeyEvent(event)
+        }
         if (prefs.volumeKeysTurnPage && event.action == KeyEvent.ACTION_DOWN) {
             when (event.keyCode) {
                 KeyEvent.KEYCODE_VOLUME_DOWN -> {
@@ -974,6 +1093,24 @@ class ReaderActivity : AppCompatActivity() {
         val view = LayoutInflater.from(this).inflate(R.layout.sheet_reader_settings, null)
         dialog.setContentView(view)
 
+        val settingsTabs = view.findViewById<TabLayout>(R.id.settingsTabLayout)
+        val panelDisplay = view.findViewById<LinearLayout>(R.id.panelDisplay)
+        val panelReading = view.findViewById<LinearLayout>(R.id.panelReading)
+        val panelTts = view.findViewById<LinearLayout>(R.id.panelTts)
+
+        settingsTabs.addTab(settingsTabs.newTab().setText("Hiển thị"))
+        settingsTabs.addTab(settingsTabs.newTab().setText("Đọc & Lật"))
+        settingsTabs.addTab(settingsTabs.newTab().setText("Giọng đọc"))
+        settingsTabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: TabLayout.Tab) {
+                panelDisplay.visibility = if (tab.position == 0) View.VISIBLE else View.GONE
+                panelReading.visibility = if (tab.position == 1) View.VISIBLE else View.GONE
+                panelTts.visibility = if (tab.position == 2) View.VISIBLE else View.GONE
+            }
+            override fun onTabUnselected(tab: TabLayout.Tab) {}
+            override fun onTabReselected(tab: TabLayout.Tab) {}
+        })
+
         val tvBrightnessLabel = view.findViewById<TextView>(R.id.tvBrightnessLabel)
         val seekBrightness = view.findViewById<SeekBar>(R.id.seekBrightness)
         val btnThemeLight = view.findViewById<Button>(R.id.btnThemeLight)
@@ -990,10 +1127,20 @@ class ReaderActivity : AppCompatActivity() {
         val tvMarginLabel = view.findViewById<TextView>(R.id.tvMarginLabel)
         val seekMargin = view.findViewById<SeekBar>(R.id.seekMargin)
         val swJustify = view.findViewById<SwitchCompat>(R.id.swJustify)
-        val swPagedMode = view.findViewById<SwitchCompat>(R.id.swPagedMode)
+        val btnModeVertical = view.findViewById<Button>(R.id.btnModeVertical)
+        val btnModePagedH = view.findViewById<Button>(R.id.btnModePagedH)
+        val btnModePagedV = view.findViewById<Button>(R.id.btnModePagedV)
         val swKeepScreenOn = view.findViewById<SwitchCompat>(R.id.swKeepScreenOn)
         val swLockOrientation = view.findViewById<SwitchCompat>(R.id.swLockOrientation)
         val swVolumeKeys = view.findViewById<SwitchCompat>(R.id.swVolumeKeys)
+        val tvTtsSpeedLabel = view.findViewById<TextView>(R.id.tvTtsSpeedLabel)
+        val seekTtsSpeed = view.findViewById<SeekBar>(R.id.seekTtsSpeed)
+        val tvSleepTimerStatus = view.findViewById<TextView>(R.id.tvSleepTimerStatus)
+        val btnSleepOff = view.findViewById<Button>(R.id.btnSleepOff)
+        val btnSleep15 = view.findViewById<Button>(R.id.btnSleep15)
+        val btnSleep30 = view.findViewById<Button>(R.id.btnSleep30)
+        val btnSleep60 = view.findViewById<Button>(R.id.btnSleep60)
+        val swStopTtsOnSwipe = view.findViewById<SwitchCompat>(R.id.swStopTtsOnSwipe)
 
         val initB = (effectiveBrightness() * 100).toInt().coerceIn(1, 100)
         seekBrightness.progress = initB
@@ -1070,8 +1217,76 @@ class ReaderActivity : AppCompatActivity() {
         swJustify.isChecked = prefs.justify
         swJustify.setOnCheckedChangeListener { _, checked -> updateAndReload(prefs.copy(justify = checked)) }
 
-        swPagedMode.isChecked = prefs.pagedMode
-        swPagedMode.setOnCheckedChangeListener { _, checked -> updateAndReload(prefs.copy(pagedMode = checked)) }
+        fun highlightModeButtons(mode: ScrollMode) {
+            val active = Color.parseColor("#FF3B5C")
+            val inactive = Color.parseColor("#F3F4F6")
+            btnModeVertical.setBackgroundColor(if (mode == ScrollMode.VERTICAL) active else inactive)
+            btnModeVertical.setTextColor(if (mode == ScrollMode.VERTICAL) Color.WHITE else Color.parseColor("#1F2329"))
+            btnModePagedH.setBackgroundColor(if (mode == ScrollMode.PAGED_HORIZONTAL) active else inactive)
+            btnModePagedH.setTextColor(if (mode == ScrollMode.PAGED_HORIZONTAL) Color.WHITE else Color.parseColor("#1F2329"))
+            btnModePagedV.setBackgroundColor(if (mode == ScrollMode.VERTICAL_PAGE) active else inactive)
+            btnModePagedV.setTextColor(if (mode == ScrollMode.VERTICAL_PAGE) Color.WHITE else Color.parseColor("#1F2329"))
+        }
+        highlightModeButtons(prefs.scrollMode)
+        btnModeVertical.setOnClickListener {
+            highlightModeButtons(ScrollMode.VERTICAL)
+            updateAndReload(prefs.copy(scrollMode = ScrollMode.VERTICAL, pagedMode = false))
+        }
+        btnModePagedH.setOnClickListener {
+            highlightModeButtons(ScrollMode.PAGED_HORIZONTAL)
+            updateAndReload(prefs.copy(scrollMode = ScrollMode.PAGED_HORIZONTAL, pagedMode = true))
+        }
+        btnModePagedV.setOnClickListener {
+            highlightModeButtons(ScrollMode.VERTICAL_PAGE)
+            updateAndReload(prefs.copy(scrollMode = ScrollMode.VERTICAL_PAGE, pagedMode = false))
+        }
+
+        // TTS Tab controls
+        tvTtsSpeedLabel.text = String.format(Locale.US, "Tốc độ giọng đọc: %.2fx", ttsSpeed)
+        seekTtsSpeed.progress = (((ttsSpeed - 0.8f) / 0.1f).toInt()).coerceIn(0, 12)
+        seekTtsSpeed.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                if (fromUser) {
+                    val v = 0.8f + p * 0.1f
+                    tvTtsSpeedLabel.text = String.format(Locale.US, "Tốc độ giọng đọc: %.1fx", v)
+                }
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {
+                sb?.let {
+                    ttsSpeed = 0.8f + it.progress * 0.1f
+                    tts?.setSpeechRate(ttsSpeed)
+                    prefs = prefs.copy(ttsSpeed = ttsSpeed)
+                    prefsStore.save(prefs)
+                }
+            }
+        })
+
+        fun updateSleepLabel() {
+            tvSleepTimerStatus.text = if (sleepTimerMinutes > 0) "Hẹn giờ tắt: sau $sleepTimerMinutes phút" else "Hẹn giờ tắt: đang tắt"
+        }
+        fun setSleepMinutes(mins: Int) {
+            sleepTimerMinutes = mins
+            mainHandler.removeCallbacks(sleepTimerRunnable)
+            if (mins > 0) {
+                mainHandler.postDelayed(sleepTimerRunnable, mins * 60_000L)
+                Toast.makeText(this, "Sẽ tự dừng đọc sau $mins phút", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "Đã tắt hẹn giờ đọc sách", Toast.LENGTH_SHORT).show()
+            }
+            updateSleepLabel()
+        }
+        updateSleepLabel()
+        btnSleepOff.setOnClickListener { setSleepMinutes(0) }
+        btnSleep15.setOnClickListener { setSleepMinutes(15) }
+        btnSleep30.setOnClickListener { setSleepMinutes(30) }
+        btnSleep60.setOnClickListener { setSleepMinutes(60) }
+
+        swStopTtsOnSwipe.isChecked = prefs.stopTtsOnSwipe
+        swStopTtsOnSwipe.setOnCheckedChangeListener { _, checked ->
+            prefs = prefs.copy(stopTtsOnSwipe = checked)
+            prefsStore.save(prefs)
+        }
 
         swKeepScreenOn.isChecked = prefs.keepScreenOn
         swKeepScreenOn.setOnCheckedChangeListener { _, checked ->
