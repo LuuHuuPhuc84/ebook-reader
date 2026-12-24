@@ -25,7 +25,7 @@ import java.util.concurrent.Executors
 class SyncActivity : AppCompatActivity() {
 
     companion object {
-        private const val DRIVE_APPDATA_SCOPE = "https://www.googleapis.com/auth/drive.appdata"
+        private const val DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file"
     }
 
     private lateinit var syncManager: SyncManager
@@ -113,7 +113,7 @@ class SyncActivity : AppCompatActivity() {
 
         val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
             .requestEmail()
-            .requestScopes(Scope(DRIVE_APPDATA_SCOPE))
+            .requestScopes(Scope(DRIVE_SCOPE))
             .build()
         signInClient = GoogleSignIn.getClient(this, gso)
 
@@ -133,7 +133,7 @@ class SyncActivity : AppCompatActivity() {
 
         btnGoogleSync.setOnClickListener {
             val account = GoogleSignIn.getLastSignedInAccount(this)
-            if (account != null && GoogleSignIn.hasPermissions(account, Scope(DRIVE_APPDATA_SCOPE))) {
+            if (account != null && GoogleSignIn.hasPermissions(account, Scope(DRIVE_SCOPE))) {
                 runGoogleDriveSync(account)
             } else {
                 signInLauncher.launch(signInClient.signInIntent)
@@ -189,7 +189,7 @@ class SyncActivity : AppCompatActivity() {
         setBusy(true, "Đang đồng bộ với Google Drive…")
         executor.execute {
             try {
-                val token = GoogleAuthUtil.getToken(this, gAccount, "oauth2:$DRIVE_APPDATA_SCOPE")
+                val token = GoogleAuthUtil.getToken(this, gAccount, "oauth2:$DRIVE_SCOPE")
                 val res = syncManager.syncWithGoogleDrive(token)
                 saveLastSync("Google Drive")
                 runOnUiThread {

@@ -87,8 +87,9 @@ class BookRepository(private val context: Context) {
                 "epub" -> "EPUB"
                 "mobi" -> "MOBI"
                 "prc" -> "PRC"
+                "pdf" -> "PDF"
                 else -> detectFormatFromUri(uri)
-                    ?: return Result.failure(IllegalArgumentException("Chỉ hỗ trợ file .epub, .mobi, .prc"))
+                    ?: return Result.failure(IllegalArgumentException("Chỉ hỗ trợ file .epub, .mobi, .prc, .pdf"))
             }
 
             val id = UUID.randomUUID().toString()
@@ -102,25 +103,53 @@ class BookRepository(private val context: Context) {
             } ?: return Result.failure(IllegalStateException("Không thể đọc file đã chọn."))
 
             val fallbackTitle = displayName.substringBeforeLast('.').replace('_', ' ').trim().ifBlank { "Sách mới" }
-            val doc = BookOpener.open(destFile, format, fallbackTitle)
             var coverPath: String? = null
             val title: String
             val author: String
             val chapterCount: Int
-            doc.use {
-                title = it.title.ifBlank { fallbackTitle }
-                author = it.author.ifBlank { "Không rõ tác giả" }
-                chapterCount = it.chapterCount.coerceAtLeast(1)
-                val coverBytes = it.coverBytes
-                if (coverBytes != null && coverBytes.isNotEmpty()) {
-                    val coverExt = when {
-                        it.coverMimeType?.contains("png") == true -> "png"
-                        it.coverMimeType?.contains("gif") == true -> "gif"
-                        else -> "jpg"
+            if (format == "PDF") {
+                title = fallbackTitle
+                author = "Tài liệu PDF"
+                var pages = 1
+                try {
+                    android.os.ParcelFileDescriptor.open(destFile, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                        android.graphics.pdf.PdfRenderer(pfd).use { r ->
+                            pages = r.pageCount.coerceAtLeast(1)
+                            r.openPage(0).use { page ->
+                                val w = 320
+                                val h = ((page.height.toFloat() / page.width.toFloat()) * w).toInt().coerceAtLeast(200)
+                                val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+                                val canvas = android.graphics.Canvas(bmp)
+                                canvas.drawColor(android.graphics.Color.WHITE)
+                                page.render(bmp, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                val coverFile = File(coversDir, "$id.jpg")
+                                coverFile.outputStream().use { out ->
+                                    bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, out)
+                                }
+                                coverPath = coverFile.absolutePath
+                            }
+                        }
                     }
-                    val coverFile = File(coversDir, "$id.$coverExt")
-                    coverFile.writeBytes(coverBytes)
-                    coverPath = coverFile.absolutePath
+                } catch (_: Exception) {
+                }
+                chapterCount = pages
+            } else {
+                val doc = BookOpener.open(destFile, format, fallbackTitle)
+                doc.use {
+                    title = it.title.ifBlank { fallbackTitle }
+                    author = it.author.ifBlank { "Không rõ tác giả" }
+                    chapterCount = it.chapterCount.coerceAtLeast(1)
+                    val coverBytes = it.coverBytes
+                    if (coverBytes != null && coverBytes.isNotEmpty()) {
+                        val coverExt = when {
+                            it.coverMimeType?.contains("png") == true -> "png"
+                            it.coverMimeType?.contains("gif") == true -> "gif"
+                            else -> "jpg"
+                        }
+                        val coverFile = File(coversDir, "$id.$coverExt")
+                        coverFile.writeBytes(coverBytes)
+                        coverPath = coverFile.absolutePath
+                    }
                 }
             }
 
@@ -180,6 +209,21 @@ class BookRepository(private val context: Context) {
         )
         saveBooks(books)
         return next
+    }
+
+    fun resetBookProgress(bookId: String) {
+        val books = loadBooks()
+        val idx = books.indexOfFirst { it.id == bookId }
+        if (idx < 0) return
+        val b = books[idx]
+        books[idx] = b.copy(
+            currentChapter = 0,
+            scrollFraction = 0f,
+            overallProgress = 0,
+            isFinished = false,
+            lastReadAt = System.currentTimeMillis()
+        )
+        saveBooks(books)
     }
 
     fun updateBookMeta(bookId: String, newTitle: String, newAuthor: String, newShelf: String) {
@@ -318,6 +362,7 @@ class BookRepository(private val context: Context) {
     private fun detectFormatFromUri(uri: Uri): String? {
         val mime = context.contentResolver.getType(uri)?.lowercase(Locale.ROOT).orEmpty()
         if (mime.contains("epub")) return "EPUB"
+        if (mime.contains("pdf")) return "PDF"
         if (mime.contains("mobi")) return "MOBI"
         if (mime.contains("prc") || mime.contains("palm")) return "PRC"
 
@@ -325,7 +370,9 @@ class BookRepository(private val context: Context) {
         return try {
             val buf = ByteArray(68)
             val n = context.contentResolver.openInputStream(uri)?.use { it.read(buf) } ?: 0
-            if (n >= 2 && buf[0] == 'P'.code.toByte() && buf[1] == 'K'.code.toByte()) {
+            if (n >= 4 && buf[0] == '%'.code.toByte() && buf[1] == 'P'.code.toByte() && buf[2] == 'D'.code.toByte() && buf[3] == 'F'.code.toByte()) {
+                "PDF"
+            } else if (n >= 2 && buf[0] == 'P'.code.toByte() && buf[1] == 'K'.code.toByte()) {
                 "EPUB"
             } else if (n >= 68) {
                 val typeStr = String(buf, 60, 8, Charsets.US_ASCII)

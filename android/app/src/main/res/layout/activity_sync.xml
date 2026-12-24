@@ -93,7 +93,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="✓ Đồng bộ tiến độ đọc giữa các máy"
+                            android:text="✓ Tự tạo thư mục &quot;eBoox Lite&quot; ngay trên Drive"
                             android:textColor="#059669"
                             android:textSize="13sp" />
 
@@ -101,7 +101,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
-                            android:text="✓ Đồng bộ kệ sách &amp; thời gian đọc"
+                            android:text="✓ Sao lưu &amp; tải file sách (.epub/.mobi/.prc)"
                             android:textColor="#059669"
                             android:textSize="13sp" />
 
@@ -109,7 +109,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
-                            android:text="✓ Lưu trữ đánh dấu trang (Bookmarks)"
+                            android:text="✓ Đồng bộ tiến độ đọc, kệ sách &amp; đánh dấu trang"
                             android:textColor="#059669"
                             android:textSize="13sp" />
                     </LinearLayout>

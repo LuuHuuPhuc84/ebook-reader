@@ -65,6 +65,7 @@ class MainActivity : AppCompatActivity() {
     private var allBooks: List<BookItem> = emptyList()
     private var currentTab = 0 // 0 = Sách, 1 = Kệ sách
     private var isGridView = false
+    private var hideFinishedInMain = true
     private var searchQuery = ""
     private var activeShelfKey: String? = null
     private var activeShelfTitle: String? = null
@@ -146,6 +147,7 @@ class MainActivity : AppCompatActivity() {
         })
 
         isGridView = getSharedPreferences("ui_prefs", MODE_PRIVATE).getBoolean("is_grid", false)
+        hideFinishedInMain = getSharedPreferences("ui_prefs", MODE_PRIVATE).getBoolean("hide_finished", true)
         bookAdapter = BookAdapter(
             onClick = { openBook(it) },
             onMoreClick = { book, anchor -> showBookMenu(book, anchor) }
@@ -224,10 +226,16 @@ class MainActivity : AppCompatActivity() {
                 val title = if (mode == sortMode) "✓ ${mode.label}" else mode.label
                 popup.menu.add(0, idx, idx, title)
             }
+            popup.menu.add(1, 98, 98, if (hideFinishedInMain) "✓ Ẩn sách đã đọc" else "Ẩn sách đã đọc")
             popup.menu.add(1, 99, 99, "＋ Tạo kệ sách mới")
             popup.menu.add(1, 100, 100, "＋ Thêm sách (.epub/.mobi/.prc)")
             popup.setOnMenuItemClickListener { item ->
                 when (item.itemId) {
+                    98 -> {
+                        hideFinishedInMain = !hideFinishedInMain
+                        getSharedPreferences("ui_prefs", MODE_PRIVATE).edit().putBoolean("hide_finished", hideFinishedInMain).apply()
+                        refreshUi()
+                    }
                     99 -> showCreateShelfDialog()
                     100 -> importLauncher.launch(arrayOf("*/*"))
                     else -> {
@@ -295,9 +303,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshUi() {
-        // Recently Read featured card
-        val recent = allBooks.filter { it.lastReadAt > 0L }.maxByOrNull { it.lastReadAt }
-            ?: allBooks.maxByOrNull { it.addedAt }
+        // Recently Read featured card (prefer unfinished book)
+        val recent = allBooks.filter { !it.isFinished && it.lastReadAt > 0L }.maxByOrNull { it.lastReadAt }
+            ?: allBooks.filter { !it.isFinished }.maxByOrNull { it.addedAt }
+            ?: allBooks.maxByOrNull { it.lastReadAt }
         if (recent != null && currentTab == 0 && searchQuery.isBlank() && activeShelfKey == null) {
             cardRecent.visibility = View.VISIBLE
             tvRecentTitle.text = recent.title
@@ -335,13 +344,18 @@ class MainActivity : AppCompatActivity() {
     private fun filterAndSortBooks(): List<BookItem> {
         var list = allBooks
         when (activeShelfKey) {
-            null -> {}
+            null -> {
+                if (hideFinishedInMain && searchQuery.isBlank()) {
+                    list = list.filter { !it.isFinished }
+                }
+            }
             "READING" -> list = list.filter { !it.isFinished && it.overallProgress > 0 }
             "UNREAD" -> list = list.filter { !it.isFinished && it.overallProgress == 0 }
             "FINISHED" -> list = list.filter { it.isFinished }
             "FMT_EPUB" -> list = list.filter { it.format.equals("EPUB", true) }
             "FMT_MOBI" -> list = list.filter { it.format.equals("MOBI", true) }
             "FMT_PRC" -> list = list.filter { it.format.equals("PRC", true) }
+            "FMT_PDF" -> list = list.filter { it.format.equals("PDF", true) }
             else -> {
                 if (activeShelfKey!!.startsWith("CUSTOM:")) {
                     val name = activeShelfKey!!.removePrefix("CUSTOM:")
@@ -369,10 +383,11 @@ class MainActivity : AppCompatActivity() {
         val rows = mutableListOf<ShelfRow>()
         rows.add(ShelfRow("READING", "Đang đọc", allBooks.count { !it.isFinished && it.overallProgress > 0 }, Color.parseColor("#FF3B5C")))
         rows.add(ShelfRow("UNREAD", "Chưa đọc", allBooks.count { !it.isFinished && it.overallProgress == 0 }, Color.parseColor("#6B7280")))
-        rows.add(ShelfRow("FINISHED", "Đã hoàn thành", allBooks.count { it.isFinished }, Color.parseColor("#059669")))
+        rows.add(ShelfRow("FINISHED", "Sách đã đọc", allBooks.count { it.isFinished }, Color.parseColor("#059669")))
         rows.add(ShelfRow("FMT_EPUB", "Định dạng EPUB", allBooks.count { it.format.equals("EPUB", true) }, Color.parseColor("#2563EB")))
         rows.add(ShelfRow("FMT_MOBI", "Định dạng MOBI", allBooks.count { it.format.equals("MOBI", true) }, Color.parseColor("#7C3AED")))
         rows.add(ShelfRow("FMT_PRC", "Định dạng PRC", allBooks.count { it.format.equals("PRC", true) }, Color.parseColor("#D97706")))
+        rows.add(ShelfRow("FMT_PDF", "Định dạng PDF", allBooks.count { it.format.equals("PDF", true) }, Color.parseColor("#DC2626")))
 
         val customShelves = repo.loadCustomShelves()
         for (name in customShelves) {
@@ -394,7 +409,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openBook(book: BookItem) {
-        val intent = Intent(this, ReaderActivity::class.java)
+        val target = if (book.format.equals("PDF", ignoreCase = true)) {
+            PdfReaderActivity::class.java
+        } else {
+            ReaderActivity::class.java
+        }
+        val intent = Intent(this, target)
         intent.putExtra(ReaderActivity.EXTRA_BOOK_ID, book.id)
         startActivity(intent)
     }
@@ -404,7 +424,8 @@ class MainActivity : AppCompatActivity() {
         popup.menu.add(0, 1, 1, "Đọc sách")
         popup.menu.add(0, 2, 2, "Chuyển vào kệ sách")
         popup.menu.add(0, 3, 3, "Sửa tên / tác giả")
-        popup.menu.add(0, 4, 4, if (book.isFinished) "Đánh dấu chưa xong" else "Đánh dấu đã xong")
+        popup.menu.add(0, 4, 4, if (book.isFinished) "Chuyển lại chưa đọc" else "Đánh dấu đã đọc")
+        popup.menu.add(0, 7, 7, "Đọc lại từ đầu (0%)")
         popup.menu.add(0, 5, 5, "Thông tin file")
         popup.menu.add(0, 6, 6, "Xóa khỏi thư viện")
         popup.setOnMenuItemClickListener { item ->
@@ -415,6 +436,11 @@ class MainActivity : AppCompatActivity() {
                 4 -> {
                     repo.toggleFinished(book.id)
                     reloadData()
+                }
+                7 -> {
+                    repo.resetBookProgress(book.id)
+                    reloadData()
+                    Toast.makeText(this, "Đã đặt lại tiến độ về 0%", Toast.LENGTH_SHORT).show()
                 }
                 5 -> showBookInfoDialog(book)
                 6 -> confirmDeleteBook(book)

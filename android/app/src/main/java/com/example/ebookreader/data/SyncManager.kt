@@ -268,36 +268,159 @@ class SyncManager(private val context: Context) {
         return maxOf(restoredFiles, addedBooks + merged)
     }
 
-    /** Direct Google Drive API v3 sync in private appDataFolder. */
+    /**
+     * Direct Google Drive API v3 sync using a VISIBLE folder:
+     *   My Drive / eBoox Lite /
+     *     - ebook_reader_state.json (metadata, shelves, progress, bookmarks)
+     *     - books / <bookId>.<ext> (actual epub/mobi/prc files)
+     */
     fun syncWithGoogleDrive(accessToken: String): SyncResult {
-        val fileName = "ebook_reader_state.json"
-        val existingFileId = findAppDataFileId(accessToken, fileName)
-        var merged = 0
+        val rootFolderId = findOrCreateFolder(accessToken, "eBoox Lite", parentId = null)
+        val booksFolderId = findOrCreateFolder(accessToken, "books", parentId = rootFolderId)
+        val stateFileName = "ebook_reader_state.json"
 
-        if (existingFileId != null) {
-            val remoteText = downloadDriveFile(accessToken, existingFileId)
+        // 1. Download & merge remote state JSON if present
+        val existingStateId = findFileInFolder(accessToken, stateFileName, rootFolderId)
+        var merged = 0
+        var remoteBooksArr = JSONArray()
+        if (existingStateId != null) {
+            val remoteText = downloadDriveFile(accessToken, existingStateId)
             if (!remoteText.isNullOrBlank()) {
-                merged = mergeStateJson(JSONObject(remoteText))
+                val remoteJson = JSONObject(remoteText)
+                remoteBooksArr = remoteJson.optJSONArray("books") ?: JSONArray()
+                merged = mergeStateJson(remoteJson)
             }
         }
 
-        val mergedState = buildStateJson().toString().toByteArray(Charsets.UTF_8)
-        if (existingFileId != null) {
-            updateDriveFile(accessToken, existingFileId, mergedState)
-        } else {
-            createAppDataFile(accessToken, fileName, mergedState)
+        // 2. Download missing book files from Drive -> local
+        val driveBookFiles = listFilesInFolder(accessToken, booksFolderId)
+        val localBooks = repo.loadBooks()
+        var downloadedCount = 0
+        for (i in 0 until remoteBooksArr.length()) {
+            val ro = remoteBooksArr.getJSONObject(i)
+            val id = ro.optString("id")
+            val fileName = ro.optString("fileName")
+            if (fileName.isBlank()) continue
+            val destFile = File(booksDir, fileName)
+            val driveFileId = driveBookFiles[fileName]
+            if (!destFile.exists() && driveFileId != null) {
+                if (downloadDriveFileToLocal(accessToken, driveFileId, destFile)) {
+                    downloadedCount++
+                    if (localBooks.none { it.id == id }) {
+                        localBooks.add(
+                            com.example.ebookreader.model.BookItem(
+                                id = id,
+                                title = ro.optString("title", "Sách"),
+                                author = ro.optString("author", "Không rõ tác giả"),
+                                format = ro.optString("format", "EPUB"),
+                                filePath = destFile.absolutePath,
+                                fileSize = destFile.length(),
+                                chapterCount = ro.optInt("chapterCount", 1),
+                                currentChapter = ro.optInt("currentChapter", 0),
+                                scrollFraction = ro.optDouble("scrollFraction", 0.0).toFloat(),
+                                overallProgress = ro.optInt("overallProgress", 0),
+                                isFinished = ro.optBoolean("isFinished", false),
+                                shelfName = ro.optString("shelfName", ""),
+                                totalReadingSeconds = ro.optLong("totalReadingSeconds", 0L),
+                                addedAt = ro.optLong("addedAt", System.currentTimeMillis()),
+                                lastReadAt = ro.optLong("lastReadAt", 0L)
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        if (downloadedCount > 0) repo.saveBooks(localBooks)
+
+        // 3. Upload local book files that aren't in Drive yet
+        var uploadedCount = 0
+        for (b in repo.loadBooks()) {
+            val f = File(b.filePath)
+            if (f.exists() && !driveBookFiles.containsKey(f.name)) {
+                val mime = when (b.format.uppercase()) {
+                    "EPUB" -> "application/epub+zip"
+                    "MOBI" -> "application/x-mobipocket-ebook"
+                    "PDF" -> "application/pdf"
+                    else -> "application/octet-stream"
+                }
+                uploadBinaryToFolder(accessToken, f.name, booksFolderId, mime, f.readBytes())
+                uploadedCount++
+            }
         }
 
-        val count = repo.loadBooks().size
+        // 4. Upload merged state JSON
+        val mergedState = buildStateJson().toString(2).toByteArray(Charsets.UTF_8)
+        if (existingStateId != null) {
+            updateDriveFile(accessToken, existingStateId, mergedState)
+        } else {
+            createFileInFolder(accessToken, stateFileName, rootFolderId, "application/json; charset=UTF-8", mergedState)
+        }
+
+        val total = repo.loadBooks().size
         return SyncResult(
-            uploadedBooks = count,
+            uploadedBooks = uploadedCount,
             mergedProgress = merged,
-            message = "Đã đồng bộ $count cuốn sách & tiến độ lên Google Drive!"
+            message = "Đồng bộ xong thư mục \"eBoox Lite\" trên Drive! ($total cuốn, tải lên +$uploadedCount, tải về +$downloadedCount)"
         )
     }
 
-    private fun findAppDataFileId(token: String, name: String): String? {
-        val url = URL("https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=name%3D%27$name%27&fields=files(id,name)")
+    private fun findOrCreateFolder(token: String, name: String, parentId: String?): String {
+        val parentQuery = if (parentId != null) " and '$parentId' in parents" else " and 'root' in parents"
+        val q = java.net.URLEncoder.encode(
+            "name='$name' and mimeType='application/vnd.google-apps.folder' and trashed=false$parentQuery",
+            "UTF-8"
+        )
+        val url = URL("https://www.googleapis.com/drive/v3/files?q=$q&fields=files(id,name)")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            setRequestProperty("Authorization", "Bearer $token")
+            connectTimeout = 15_000
+            readTimeout = 15_000
+        }
+        try {
+            if (conn.responseCode !in 200..299) {
+                throw IllegalStateException("Google Drive API lỗi HTTP ${conn.responseCode}")
+            }
+            val files = JSONObject(readStream(conn.inputStream)).optJSONArray("files")
+            if (files != null && files.length() > 0) {
+                return files.getJSONObject(0).getString("id")
+            }
+        } finally {
+            conn.disconnect()
+        }
+
+        // Create folder
+        val createUrl = URL("https://www.googleapis.com/drive/v3/files")
+        val c2 = (createUrl.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            connectTimeout = 15_000
+            readTimeout = 15_000
+        }
+        return try {
+            val meta = JSONObject().apply {
+                put("name", name)
+                put("mimeType", "application/vnd.google-apps.folder")
+                if (parentId != null) put("parents", JSONArray().put(parentId))
+            }
+            c2.outputStream.use { it.write(meta.toString().toByteArray(Charsets.UTF_8)) }
+            if (c2.responseCode !in 200..299) {
+                throw IllegalStateException("Không tạo được thư mục \"$name\" trên Drive (HTTP ${c2.responseCode})")
+            }
+            JSONObject(readStream(c2.inputStream)).getString("id")
+        } finally {
+            c2.disconnect()
+        }
+    }
+
+    private fun findFileInFolder(token: String, name: String, parentId: String): String? {
+        val q = java.net.URLEncoder.encode(
+            "name='$name' and '$parentId' in parents and trashed=false",
+            "UTF-8"
+        )
+        val url = URL("https://www.googleapis.com/drive/v3/files?q=$q&fields=files(id,name)")
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             setRequestProperty("Authorization", "Bearer $token")
@@ -305,12 +428,32 @@ class SyncManager(private val context: Context) {
             readTimeout = 15_000
         }
         return try {
-            if (conn.responseCode !in 200..299) {
-                throw IllegalStateException("Google Drive API lỗi HTTP ${conn.responseCode}")
-            }
-            val body = readStream(conn.inputStream)
-            val files = JSONObject(body).optJSONArray("files")
+            if (conn.responseCode !in 200..299) return null
+            val files = JSONObject(readStream(conn.inputStream)).optJSONArray("files")
             if (files != null && files.length() > 0) files.getJSONObject(0).optString("id") else null
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun listFilesInFolder(token: String, parentId: String): Map<String, String> {
+        val q = java.net.URLEncoder.encode("'$parentId' in parents and trashed=false", "UTF-8")
+        val url = URL("https://www.googleapis.com/drive/v3/files?q=$q&pageSize=200&fields=files(id,name)")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            setRequestProperty("Authorization", "Bearer $token")
+            connectTimeout = 15_000
+            readTimeout = 15_000
+        }
+        return try {
+            if (conn.responseCode !in 200..299) return emptyMap()
+            val files = JSONObject(readStream(conn.inputStream)).optJSONArray("files") ?: return emptyMap()
+            val map = HashMap<String, String>()
+            for (i in 0 until files.length()) {
+                val f = files.getJSONObject(i)
+                map[f.optString("name")] = f.optString("id")
+            }
+            map
         } finally {
             conn.disconnect()
         }
@@ -326,6 +469,26 @@ class SyncManager(private val context: Context) {
         }
         return try {
             if (conn.responseCode in 200..299) readStream(conn.inputStream) else null
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun downloadDriveFileToLocal(token: String, fileId: String, dest: File): Boolean {
+        val url = URL("https://www.googleapis.com/drive/v3/files/$fileId?alt=media")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            setRequestProperty("Authorization", "Bearer $token")
+            connectTimeout = 15_000
+            readTimeout = 60_000
+        }
+        return try {
+            if (conn.responseCode in 200..299) {
+                conn.inputStream.use { input ->
+                    dest.outputStream().use { out -> input.copyTo(out) }
+                }
+                true
+            } else false
         } finally {
             conn.disconnect()
         }
@@ -351,7 +514,11 @@ class SyncManager(private val context: Context) {
         }
     }
 
-    private fun createAppDataFile(token: String, name: String, bytes: ByteArray) {
+    private fun uploadBinaryToFolder(token: String, name: String, parentId: String, mimeType: String, bytes: ByteArray) {
+        createFileInFolder(token, name, parentId, mimeType, bytes)
+    }
+
+    private fun createFileInFolder(token: String, name: String, parentId: String, contentType: String, bytes: ByteArray) {
         val boundary = "===eboox_lite_${System.currentTimeMillis()}==="
         val url = URL("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart")
         val conn = (url.openConnection() as HttpURLConnection).apply {
@@ -360,23 +527,23 @@ class SyncManager(private val context: Context) {
             setRequestProperty("Authorization", "Bearer $token")
             setRequestProperty("Content-Type", "multipart/related; boundary=$boundary")
             connectTimeout = 15_000
-            readTimeout = 20_000
+            readTimeout = 60_000
         }
         try {
             val meta = JSONObject().apply {
                 put("name", name)
-                put("parents", JSONArray().put("appDataFolder"))
+                put("parents", JSONArray().put(parentId))
             }.toString()
 
             conn.outputStream.use { out ->
-                val header = "--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$meta\r\n--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"
+                val header = "--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$meta\r\n--$boundary\r\nContent-Type: $contentType\r\n\r\n"
                 val footer = "\r\n--$boundary--\r\n"
                 out.write(header.toByteArray(Charsets.UTF_8))
                 out.write(bytes)
                 out.write(footer.toByteArray(Charsets.UTF_8))
             }
             if (conn.responseCode !in 200..299) {
-                throw IllegalStateException("Tạo file trên Drive thất bại (HTTP ${conn.responseCode})")
+                throw IllegalStateException("Tải file \"$name\" lên Drive thất bại (HTTP ${conn.responseCode})")
             }
         } finally {
             conn.disconnect()

@@ -92,6 +92,7 @@ class BookAdapter(
             "EPUB" -> Color.parseColor("#2563EB")
             "MOBI" -> Color.parseColor("#7C3AED")
             "PRC" -> Color.parseColor("#D97706")
+            "PDF" -> Color.parseColor("#DC2626")
             else -> Color.parseColor("#4B5563")
         }
 
