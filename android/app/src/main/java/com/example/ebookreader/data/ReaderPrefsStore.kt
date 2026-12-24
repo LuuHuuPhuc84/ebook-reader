@@ -13,11 +13,12 @@ class ReaderPrefsStore(context: Context) {
             theme = ReaderTheme.fromId(prefs.getString("theme", ReaderTheme.SEPIA.id)),
             font = ReaderFont.fromId(prefs.getString("font", ReaderFont.SERIF.id)),
             fontSizeSp = prefs.getInt("fontSizeSp", 18).coerceIn(14, 32),
-            lineHeight = prefs.getFloat("lineHeight", 1.38f).coerceIn(1.1f, 2.2f),
-            marginDp = prefs.getInt("marginDp", 8).coerceIn(4, 32),
+            lineHeight = prefs.getFloat("lineHeight", 1.24f).coerceIn(1.0f, 2.0f),
+            marginDp = prefs.getInt("marginDp", 6).coerceIn(4, 32),
             justify = prefs.getBoolean("justify", true),
             pagedMode = prefs.getBoolean("pagedMode", false),
             keepScreenOn = prefs.getBoolean("keepScreenOn", true),
+            lockOrientation = prefs.getBoolean("lockOrientation", false),
             brightness = prefs.getFloat("brightness", -1f),
             volumeKeysTurnPage = prefs.getBoolean("volumeKeysTurnPage", true)
         )
@@ -33,6 +34,7 @@ class ReaderPrefsStore(context: Context) {
             .putBoolean("justify", p.justify)
             .putBoolean("pagedMode", p.pagedMode)
             .putBoolean("keepScreenOn", p.keepScreenOn)
+            .putBoolean("lockOrientation", p.lockOrientation)
             .putFloat("brightness", p.brightness)
             .putBoolean("volumeKeysTurnPage", p.volumeKeysTurnPage)
             .apply()

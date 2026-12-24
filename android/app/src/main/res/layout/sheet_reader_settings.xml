@@ -246,6 +246,13 @@
             android:textColor="@color/text_primary" />
 
         <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/swLockOrientation"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:text="Khoá xoay màn hình"
+            android:textColor="@color/text_primary" />
+
+        <androidx.appcompat.widget.SwitchCompat
             android:id="@+id/swVolumeKeys"
             android:layout_width="match_parent"
             android:layout_height="44dp"

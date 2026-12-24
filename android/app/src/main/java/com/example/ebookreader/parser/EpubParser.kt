@@ -27,6 +27,7 @@ class EpubDocument(file: File, fallbackTitle: String) : BookDocument {
         private set
 
     private val spinePaths = mutableListOf<String>()
+    private val spineIndexMap = HashMap<String, Int>()
     private val manifestMap = HashMap<String, ManifestItem>()
     private val tocEntries = mutableListOf<TocEntry>()
 
@@ -70,6 +71,13 @@ class EpubDocument(file: File, fallbackTitle: String) : BookDocument {
                 }
                 .sorted()
             spinePaths.addAll(fallbackChapters)
+        }
+        rebuildSpineIndex()
+
+        // Prefer EPUB3 Nav, then NCX (parsed AFTER spineIndexMap is built for O(1) lookups on huge EPUBs!)
+        pendingNavHref?.let { parseNavToc(it) }
+        if (tocEntries.isEmpty()) {
+            pendingNcxId?.let { id -> manifestMap[id]?.href?.let { parseNcxToc(it) } }
         }
 
         if (tocEntries.isEmpty()) {
@@ -189,17 +197,25 @@ class EpubDocument(file: File, fallbackTitle: String) : BookDocument {
 
         // Parse cover later in loadCover() using coverMetaId
         pendingCoverMetaId = coverMetaId
-
-        // Prefer EPUB3 Nav, then NCX
-        if (navHref != null) {
-            parseNavToc(navHref!!)
-        }
-        if (tocEntries.isEmpty() && ncxId != null) {
-            manifestMap[ncxId]?.href?.let { parseNcxToc(it) }
-        }
+        pendingNavHref = navHref
+        pendingNcxId = ncxId
     }
 
     private var pendingCoverMetaId: String? = null
+    private var pendingNavHref: String? = null
+    private var pendingNcxId: String? = null
+
+    private fun rebuildSpineIndex() {
+        spineIndexMap.clear()
+        spinePaths.forEachIndexed { idx, p ->
+            val norm = normalizePath(p).lowercase(Locale.ROOT)
+            spineIndexMap[norm] = idx
+            val base = norm.substringAfterLast('/')
+            if (!spineIndexMap.containsKey(base)) {
+                spineIndexMap[base] = idx
+            }
+        }
+    }
 
     private fun loadCover() {
         val candidates = mutableListOf<ManifestItem>()
@@ -342,9 +358,11 @@ class EpubDocument(file: File, fallbackTitle: String) : BookDocument {
     private fun addTocEntry(label: String, baseDir: String, rawHref: String, depth: Int) {
         val parts = rawHref.split('#', limit = 2)
         val filePart = parts[0]
-        val frag = parts.getOrNull(1)
-        val resolved = resolvePath(baseDir, filePart)
-        val spineIdx = spinePaths.indexOfFirst { it.equals(resolved, ignoreCase = true) }
+        val frag = parts.getOrNull(1)?.let { decodeUrlSafe(it) }?.takeIf { it.isNotBlank() }
+        val resolved = resolvePath(baseDir, filePart).lowercase(Locale.ROOT)
+        val spineIdx = spineIndexMap[resolved]
+            ?: spineIndexMap[resolved.substringAfterLast('/')]
+            ?: -1
         if (spineIdx >= 0) {
             tocEntries.add(TocEntry(label, spineIdx, frag, depth))
         }

@@ -95,11 +95,12 @@ data class ReaderPrefs(
     val theme: ReaderTheme = ReaderTheme.SEPIA,
     val font: ReaderFont = ReaderFont.SERIF,
     val fontSizeSp: Int = 18,
-    val lineHeight: Float = 1.38f,
-    val marginDp: Int = 8,
+    val lineHeight: Float = 1.24f,
+    val marginDp: Int = 6,
     val justify: Boolean = true,
     val pagedMode: Boolean = false,
     val keepScreenOn: Boolean = true,
+    val lockOrientation: Boolean = false,
     val brightness: Float = -1f, // -1 = system default
     val volumeKeysTurnPage: Boolean = true
 )

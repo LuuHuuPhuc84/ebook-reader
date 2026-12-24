@@ -3,6 +3,7 @@ package com.example.ebookreader
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -19,6 +20,8 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.text.Editable
+import android.text.TextWatcher
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -519,7 +522,8 @@ class ReaderActivity : AppCompatActivity() {
         seekChapter.progress = safe
         readerLoading.visibility = View.VISIBLE
         val path = doc.getChapterPath(safe)
-        webView.loadUrl("https://$VIRTUAL_HOST/$path")
+        val url = if (!fragment.isNullOrBlank()) "https://$VIRTUAL_HOST/$path#$fragment" else "https://$VIRTUAL_HOST/$path"
+        webView.loadUrl(url)
         updateFooter()
         updateBookmarkIcon()
         saveProgress()
@@ -594,6 +598,11 @@ class ReaderActivity : AppCompatActivity() {
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
+        requestedOrientation = if (prefs.lockOrientation) {
+            ActivityInfo.SCREEN_ORIENTATION_LOCKED
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
         val lp = window.attributes
         lp.screenBrightness = if (prefs.brightness in 0.01f..1.0f) prefs.brightness else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         window.attributes = lp
@@ -656,9 +665,11 @@ class ReaderActivity : AppCompatActivity() {
                     tts?.setSpeechRate(ttsSpeed)
                     tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(utteranceId: String?) {}
-                        override fun onError(utteranceId: String?) {}
+                        override fun onError(utteranceId: String?) {
+                            mainHandler.post { if (ttsPlaying) webView.evaluateJavascript("if (window.__ttsNext) window.__ttsNext();", null) }
+                        }
                         override fun onDone(utteranceId: String?) {
-                            mainHandler.post { speakNextChunk() }
+                            mainHandler.post { if (ttsPlaying) webView.evaluateJavascript("if (window.__ttsNext) window.__ttsNext();", null) }
                         }
                     })
                     ttsReady = true
@@ -675,54 +686,34 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     private fun startTtsForCurrentChapter() {
-        val doc = document ?: return
-        val text = doc.getChapterPlainText(currentChapter).trim()
-        if (text.isEmpty()) {
-            Toast.makeText(this, "Chương này không có văn bản để đọc.", Toast.LENGTH_SHORT).show()
-            return
-        }
-        ttsQueue.clear()
-        val maxLen = 800
-        var start = 0
-        while (start < text.length) {
-            val end = (start + maxLen).coerceAtMost(text.length)
-            val splitAt = if (end < text.length) {
-                val p = text.lastIndexOf('.', end)
-                if (p > start + 200) p + 1 else end
-            } else end
-            val chunk = text.substring(start, splitAt).trim()
-            if (chunk.isNotEmpty()) ttsQueue.add(chunk)
-            start = splitAt
-        }
         ttsPlaying = true
         btnTts.setColorFilter(Color.parseColor("#FF3B5C"))
-        Toast.makeText(this, "Đang đọc (${String.format(Locale.US, "%.2gx", ttsSpeed)}) • nhấn giữ để đổi tốc độ", Toast.LENGTH_SHORT).show()
-        speakNextChunk()
+        Toast.makeText(this, "Đang đọc từ màn hình hiện tại (${String.format(Locale.US, "%.2gx", ttsSpeed)}) • nhấn giữ để đổi tốc độ", Toast.LENGTH_SHORT).show()
+        webView.evaluateJavascript("if (window.__ttsStart) window.__ttsStart();", null)
     }
 
-    private fun speakNextChunk() {
+    private fun speakSentenceFromDom(sentence: String) {
         if (!ttsPlaying) return
-        if (ttsQueue.isEmpty()) {
-            val doc = document ?: return
-            if (currentChapter < doc.chapterCount - 1) {
-                loadChapter(currentChapter + 1, 0f)
-                mainHandler.postDelayed({ startTtsForCurrentChapter() }, 700L)
-            } else {
-                stopTts()
-                Toast.makeText(this, "Đã đọc xong toàn bộ sách", Toast.LENGTH_SHORT).show()
-            }
+        val clean = sentence.trim()
+        if (clean.isEmpty()) {
+            webView.evaluateJavascript("if (window.__ttsNext) window.__ttsNext();", null)
             return
         }
-        val next = ttsQueue.removeAt(0)
-        // Highlight & auto-scroll the spoken chunk softly in WebView
-        val snippet = next.replace(Regex("\\s+"), " ").trim().take(42)
-            .replace("\\", "\\\\").replace("'", "\\'")
-        if (snippet.length >= 6) {
-            runOnUiThread {
-                webView.evaluateJavascript("if (window.__readerHighlight) window.__readerHighlight('$snippet');", null)
-            }
+        tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "tts_${System.currentTimeMillis()}")
+    }
+
+    private fun onTtsChapterFinished() {
+        if (!ttsPlaying) return
+        val doc = document ?: return
+        if (currentChapter < doc.chapterCount - 1) {
+            loadChapter(currentChapter + 1, 0f)
+            mainHandler.postDelayed({
+                if (ttsPlaying) webView.evaluateJavascript("if (window.__ttsStart) window.__ttsStart();", null)
+            }, 900L)
+        } else {
+            stopTts()
+            Toast.makeText(this, "Đã đọc xong toàn bộ sách", Toast.LENGTH_SHORT).show()
         }
-        tts?.speak(next, TextToSpeech.QUEUE_FLUSH, null, "utt_${System.currentTimeMillis()}")
     }
 
     private fun stopTts() {
@@ -730,7 +721,7 @@ class ReaderActivity : AppCompatActivity() {
         ttsQueue.clear()
         tts?.stop()
         btnTts.clearColorFilter()
-        webView.evaluateJavascript("if (window.getSelection) window.getSelection().removeAllRanges();", null)
+        webView.evaluateJavascript("if (window.__ttsStop) window.__ttsStop();", null)
     }
 
     private fun showTtsSpeedDialog() {
@@ -869,6 +860,7 @@ class ReaderActivity : AppCompatActivity() {
         val swJustify = view.findViewById<SwitchCompat>(R.id.swJustify)
         val swPagedMode = view.findViewById<SwitchCompat>(R.id.swPagedMode)
         val swKeepScreenOn = view.findViewById<SwitchCompat>(R.id.swKeepScreenOn)
+        val swLockOrientation = view.findViewById<SwitchCompat>(R.id.swLockOrientation)
         val swVolumeKeys = view.findViewById<SwitchCompat>(R.id.swVolumeKeys)
 
         val initB = (effectiveBrightness() * 100).toInt().coerceIn(1, 100)
@@ -919,14 +911,15 @@ class ReaderActivity : AppCompatActivity() {
         })
 
         tvLineHeightLabel.text = String.format(Locale.US, "Giãn dòng: %.2f", prefs.lineHeight)
-        seekLineHeight.progress = (((prefs.lineHeight - 1.1f) / 0.1f).toInt()).coerceIn(0, 11)
+        seekLineHeight.max = 20
+        seekLineHeight.progress = (((prefs.lineHeight - 1.0f) / 0.05f).toInt()).coerceIn(0, 20)
         seekLineHeight.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
-                if (fromUser) tvLineHeightLabel.text = String.format(Locale.US, "Giãn dòng: %.2f", 1.1f + p * 0.1f)
+                if (fromUser) tvLineHeightLabel.text = String.format(Locale.US, "Giãn dòng: %.2f", 1.0f + p * 0.05f)
             }
             override fun onStartTrackingTouch(sb: SeekBar?) {}
             override fun onStopTrackingTouch(sb: SeekBar?) {
-                sb?.let { updateAndReload(prefs.copy(lineHeight = 1.1f + it.progress * 0.1f)) }
+                sb?.let { updateAndReload(prefs.copy(lineHeight = 1.0f + it.progress * 0.05f)) }
             }
         })
 
@@ -955,6 +948,14 @@ class ReaderActivity : AppCompatActivity() {
             applyWindowPrefs()
         }
 
+        swLockOrientation.isChecked = prefs.lockOrientation
+        swLockOrientation.setOnCheckedChangeListener { _, checked ->
+            prefs = prefs.copy(lockOrientation = checked)
+            prefsStore.save(prefs)
+            applyWindowPrefs()
+            Toast.makeText(this, if (checked) "Đã khoá xoay màn hình" else "Đã mở khoá xoay màn hình", Toast.LENGTH_SHORT).show()
+        }
+
         swVolumeKeys.isChecked = prefs.volumeKeysTurnPage
         swVolumeKeys.setOnCheckedChangeListener { _, checked ->
             prefs = prefs.copy(volumeKeysTurnPage = checked)
@@ -971,6 +972,7 @@ class ReaderActivity : AppCompatActivity() {
         dialog.setContentView(view)
 
         val tabLayout = view.findViewById<TabLayout>(R.id.tocTabLayout)
+        val etTocSearch = view.findViewById<EditText>(R.id.etTocSearch)
         val lv = view.findViewById<ListView>(R.id.lvToc)
         val empty = view.findViewById<TextView>(R.id.tvTocEmpty)
         val btnExport = view.findViewById<Button>(R.id.btnExportBookmarks)
@@ -979,30 +981,59 @@ class ReaderActivity : AppCompatActivity() {
         tabLayout.addTab(tabLayout.newTab().setText("Mục lục (${doc.toc.size})"))
         tabLayout.addTab(tabLayout.newTab().setText("Đánh dấu (${bookmarks.size})"))
 
+        var activeTab = 0
+        var tocFilter = ""
+
+        fun bindTocList() {
+            val filtered = if (tocFilter.isBlank()) {
+                doc.toc
+            } else {
+                val q = tocFilter.lowercase(Locale.ROOT)
+                doc.toc.filter { it.title.lowercase(Locale.ROOT).contains(q) }
+            }
+            if (filtered.isEmpty()) {
+                lv.visibility = View.GONE
+                empty.visibility = View.VISIBLE
+                empty.text = if (doc.toc.isEmpty()) "Sách này không có mục lục." else "Không tìm thấy chương khớp."
+            } else {
+                lv.visibility = View.VISIBLE
+                empty.visibility = View.GONE
+                val labels = filtered.map {
+                    val indent = "  ".repeat(it.depth.coerceAtMost(3))
+                    val mark = if (it.chapterIndex == currentChapter) "▸ " else ""
+                    "$indent$mark${it.title}"
+                }
+                lv.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
+                if (tocFilter.isBlank()) {
+                    val curPos = filtered.indexOfLast { it.chapterIndex <= currentChapter }
+                    if (curPos >= 0) lv.setSelection((curPos - 2).coerceAtLeast(0))
+                }
+                lv.setOnItemClickListener { _, _, i, _ ->
+                    val entry = filtered[i]
+                    dialog.dismiss()
+                    loadChapter(entry.chapterIndex, 0f, fragment = entry.fragment)
+                }
+                lv.setOnItemLongClickListener(null)
+            }
+        }
+
+        etTocSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                tocFilter = s?.toString()?.trim().orEmpty()
+                if (activeTab == 0) bindTocList()
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+
         fun showTab(pos: Int) {
+            activeTab = pos
             if (pos == 0) {
                 btnExport.visibility = View.GONE
-                if (doc.toc.isEmpty()) {
-                    lv.visibility = View.GONE
-                    empty.visibility = View.VISIBLE
-                    empty.text = "Sách này không có mục lục."
-                } else {
-                    lv.visibility = View.VISIBLE
-                    empty.visibility = View.GONE
-                    val labels = doc.toc.map {
-                        val indent = "  ".repeat(it.depth.coerceAtMost(3))
-                        val mark = if (it.chapterIndex == currentChapter) "▸ " else ""
-                        "$indent$mark${it.title}"
-                    }
-                    lv.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
-                    lv.setOnItemClickListener { _, _, i, _ ->
-                        val entry = doc.toc[i]
-                        dialog.dismiss()
-                        loadChapter(entry.chapterIndex, 0f, fragment = entry.fragment)
-                    }
-                    lv.setOnItemLongClickListener(null)
-                }
+                etTocSearch.visibility = if (doc.toc.isNotEmpty()) View.VISIBLE else View.GONE
+                bindTocList()
             } else {
+                etTocSearch.visibility = View.GONE
                 btnExport.visibility = if (bookmarks.isNotEmpty()) View.VISIBLE else View.GONE
                 if (bookmarks.isEmpty()) {
                     lv.visibility = View.GONE
@@ -1148,8 +1179,11 @@ class ReaderActivity : AppCompatActivity() {
                 padding-right: 0 !important;
             }
             p {
-                margin: 0.35em 0 !important;
+                margin: 0.16em 0 !important;
                 padding: 0 !important;
+            }
+            br {
+                line-height: 0.7 !important;
             }
             p, div, span, li {
                 color: ${t.textHex} !important;
@@ -1159,9 +1193,14 @@ class ReaderActivity : AppCompatActivity() {
             }
             h1, h2, h3, h4 {
                 color: ${t.textHex} !important;
-                line-height: 1.3 !important;
-                margin: 0.65em 0 0.35em 0 !important;
+                line-height: 1.25 !important;
+                margin: 0.45em 0 0.2em 0 !important;
                 text-align: left !important;
+            }
+            .__tts_active {
+                background-color: ${if (t.isDark) "rgba(255, 209, 102, 0.30)" else "rgba(255, 209, 102, 0.62)"} !important;
+                border-radius: 3px !important;
+                box-shadow: 0 0 0 2px ${if (t.isDark) "rgba(255, 209, 102, 0.30)" else "rgba(255, 209, 102, 0.62)"} !important;
             }
             a { color: ${t.linkHex} !important; }
             img, svg {
@@ -1208,9 +1247,7 @@ class ReaderActivity : AppCompatActivity() {
                 }
             };
 
-            window.__readerInit = function(isPaged, startFrac, anchorId) {
-                paged = !!isPaged;
-                pageWidth = window.innerWidth || 360;
+            function scrollToAnchorOrFrac(startFrac, anchorId) {
                 var targetEl = null;
                 if (anchorId && anchorId.length > 0) {
                     targetEl = document.getElementById(anchorId) || (document.getElementsByName(anchorId) || [])[0];
@@ -1240,7 +1277,145 @@ class ReaderActivity : AppCompatActivity() {
                         window.scrollTo(0, Math.round(startFrac * maxScroll));
                     }
                 }
-                setTimeout(reportProgress, 120);
+            }
+
+            window.__readerInit = function(isPaged, startFrac, anchorId) {
+                paged = !!isPaged;
+                pageWidth = window.innerWidth || 360;
+                scrollToAnchorOrFrac(startFrac, anchorId);
+                // Retry for very large chapters whose layout settles slightly later
+                if (anchorId && anchorId.length > 0) {
+                    setTimeout(function() { scrollToAnchorOrFrac(startFrac, anchorId); }, 160);
+                    setTimeout(function() { scrollToAnchorOrFrac(startFrac, anchorId); }, 450);
+                }
+                setTimeout(reportProgress, 200);
+            };
+
+            // --- Live DOM sentence-by-sentence TTS engine ---
+            var ttsBlocks = [];
+            var ttsBlockIdx = 0;
+            var ttsSentences = [];
+            var ttsSentIdx = 0;
+
+            function collectTtsBlocks() {
+                var raw = document.querySelectorAll('h1,h2,h3,h4,p,li,blockquote');
+                var list = [];
+                for (var i = 0; i < raw.length; i++) {
+                    var txt = (raw[i].innerText || '').trim();
+                    if (txt.length > 0) list.push(raw[i]);
+                }
+                if (list.length === 0) {
+                    var divs = document.querySelectorAll('div');
+                    for (var j = 0; j < divs.length; j++) {
+                        if (divs[j].children.length === 0 && (divs[j].innerText || '').trim().length > 0) {
+                            list.push(divs[j]);
+                        }
+                    }
+                }
+                return list;
+            }
+
+            function clearTtsHighlight() {
+                var prev = document.querySelectorAll('.__tts_active');
+                for (var i = 0; i < prev.length; i++) prev[i].classList.remove('__tts_active');
+            }
+
+            function splitSentences(text) {
+                var m = text.match(/[^.!?;…\n]+[.!?;…]*\s*/g);
+                if (!m) return [text.trim()];
+                var out = [];
+                for (var i = 0; i < m.length; i++) {
+                    var s = m[i].trim();
+                    if (s.length > 0) out.push(s);
+                }
+                return out.length > 0 ? out : [text.trim()];
+            }
+
+            function prepareBlock(block) {
+                if (block.getAttribute('data-tts-wrapped') === '1') {
+                    return block.querySelectorAll('span.__tts_sent');
+                }
+                var text = (block.innerText || '').trim();
+                var sents = splitSentences(text);
+                var frag = document.createDocumentFragment();
+                for (var i = 0; i < sents.length; i++) {
+                    var sp = document.createElement('span');
+                    sp.className = '__tts_sent';
+                    sp.textContent = sents[i] + (i < sents.length - 1 ? ' ' : '');
+                    frag.appendChild(sp);
+                }
+                block.innerHTML = '';
+                block.appendChild(frag);
+                block.setAttribute('data-tts-wrapped', '1');
+                return block.querySelectorAll('span.__tts_sent');
+            }
+
+            function focusAndSpeakCurrent() {
+                if (!ttsSentences || ttsSentIdx >= ttsSentences.length) {
+                    ttsBlockIdx++;
+                    if (ttsBlockIdx >= ttsBlocks.length) {
+                        clearTtsHighlight();
+                        if (window.AndroidReader) window.AndroidReader.onTtsChapterEnd();
+                        return;
+                    }
+                    ttsSentences = prepareBlock(ttsBlocks[ttsBlockIdx]);
+                    ttsSentIdx = 0;
+                    if (!ttsSentences || ttsSentences.length === 0) {
+                        focusAndSpeakCurrent();
+                        return;
+                    }
+                }
+                clearTtsHighlight();
+                var span = ttsSentences[ttsSentIdx];
+                span.classList.add('__tts_active');
+                if (paged) {
+                    var wrap = document.getElementById('__ebook_wrap');
+                    if (wrap) {
+                        var rect = span.getBoundingClientRect();
+                        var wrapRect = wrap.getBoundingClientRect();
+                        var targetPage = Math.min(totalPages - 1, Math.max(0, Math.floor((rect.left - wrapRect.left) / pageWidth)));
+                        if (targetPage !== curPage) {
+                            curPage = targetPage;
+                            wrap.style.transform = 'translateX(' + (-curPage * pageWidth) + 'px)';
+                        }
+                    }
+                } else {
+                    span.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+                reportProgress();
+                var txt = (span.innerText || span.textContent || '').trim();
+                if (window.AndroidReader) window.AndroidReader.onTtsSpeak(txt);
+            }
+
+            window.__ttsStart = function() {
+                ttsBlocks = collectTtsBlocks();
+                if (ttsBlocks.length === 0) {
+                    if (window.AndroidReader) window.AndroidReader.onTtsChapterEnd();
+                    return;
+                }
+                // Start from the FIRST paragraph currently visible on screen!
+                var startIdx = 0;
+                for (var i = 0; i < ttsBlocks.length; i++) {
+                    var r = ttsBlocks[i].getBoundingClientRect();
+                    if (paged) {
+                        if (r.right > 20 && r.left >= -pageWidth * 0.2) { startIdx = i; break; }
+                    } else {
+                        if (r.bottom > 24 && r.top < window.innerHeight) { startIdx = i; break; }
+                    }
+                }
+                ttsBlockIdx = startIdx;
+                ttsSentences = prepareBlock(ttsBlocks[ttsBlockIdx]);
+                ttsSentIdx = 0;
+                focusAndSpeakCurrent();
+            };
+
+            window.__ttsNext = function() {
+                ttsSentIdx++;
+                focusAndSpeakCurrent();
+            };
+
+            window.__ttsStop = function() {
+                clearTtsHighlight();
             };
 
             window.__readerNextPage = function() {
@@ -1330,6 +1505,16 @@ class ReaderActivity : AppCompatActivity() {
                 updateFooter()
                 updateBookmarkIcon()
             }
+        }
+
+        @JavascriptInterface
+        fun onTtsSpeak(sentence: String) {
+            runOnUiThread { speakSentenceFromDom(sentence) }
+        }
+
+        @JavascriptInterface
+        fun onTtsChapterEnd() {
+            runOnUiThread { onTtsChapterFinished() }
         }
     }
 }
