@@ -17,7 +17,7 @@
             android:layout_weight="1"
             android:scrollbars="none" />
 
-        <!-- Subtle footer status line -->
+        <!-- Footer hidden by default to maximize reading area (info shown in overlay bar) -->
         <LinearLayout
             android:id="@+id/readerFooter"
             android:layout_width="match_parent"
@@ -25,7 +25,8 @@
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="16dp"
-            android:paddingEnd="16dp">
+            android:paddingEnd="16dp"
+            android:visibility="gone">
 
             <TextView
                 android:id="@+id/tvFooterChapter"

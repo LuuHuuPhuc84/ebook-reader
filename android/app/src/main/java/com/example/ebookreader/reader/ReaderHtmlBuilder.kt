@@ -46,7 +46,7 @@ object ReaderHtmlBuilder {
             }
             body {
                 margin: 0 !important;
-                padding: 8px ${prefs.marginDp}px 56px ${prefs.marginDp}px !important;
+                padding: 12px ${prefs.marginDp}px 18px ${prefs.marginDp}px !important;
                 overflow-x: hidden !important;
             }
             """.trimIndent()
@@ -433,6 +433,43 @@ object ReaderHtmlBuilder {
                 clearTtsHighlight();
             };
 
+            function getSmartNextScrollY() {
+                var vh = window.innerHeight || 640;
+                // Find the first text line that is clipped at the bottom edge of the viewport
+                var blocks = document.querySelectorAll('p,h1,h2,h3,h4,li,blockquote,div');
+                var bestTop = -1;
+                for (var i = 0; i < blocks.length; i++) {
+                    var el = blocks[i];
+                    if (el.id === '__ebook_wrap') continue;
+                    var r = el.getBoundingClientRect();
+                    if (r.top < vh && r.bottom > vh) {
+                        // Use Range over client rects to snap exactly to the clipped line top!
+                        try {
+                            var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null, false);
+                            var tn;
+                            while ((tn = walker.nextNode())) {
+                                if (!(tn.nodeValue || '').trim()) continue;
+                                var range = document.createRange();
+                                range.selectNodeContents(tn);
+                                var rects = range.getClientRects();
+                                for (var k = 0; k < rects.length; k++) {
+                                    var lr = rects[k];
+                                    if (lr.height > 4 && lr.bottom > vh - 2 && lr.top > vh * 0.4) {
+                                        if (bestTop < 0 || lr.top < bestTop) {
+                                            bestTop = lr.top;
+                                        }
+                                    }
+                                }
+                            }
+                        } catch (e) {}
+                    }
+                }
+                if (bestTop > 0) {
+                    return Math.max(1, Math.floor(bestTop) - 4);
+                }
+                return getVerticalStep();
+            }
+
             window.__readerNextPage = function() {
                 if (paged) {
                     if (curPage >= totalPages - 1) return true;
@@ -443,7 +480,7 @@ object ReaderHtmlBuilder {
                 } else {
                     var maxScroll = document.documentElement.scrollHeight - window.innerHeight;
                     if (window.scrollY >= maxScroll - 8) return true;
-                    window.scrollBy(0, getVerticalStep());
+                    window.scrollBy(0, getSmartNextScrollY());
                     reportProgress();
                     return false;
                 }
