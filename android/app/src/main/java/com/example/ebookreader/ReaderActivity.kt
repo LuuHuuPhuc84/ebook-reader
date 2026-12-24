@@ -697,6 +697,7 @@ class ReaderActivity : AppCompatActivity() {
     private fun applyThemeChrome() {
         val bg = Color.parseColor(prefs.theme.bgHex)
         val sub = if (prefs.theme.isDark) Color.parseColor("#8A93A2") else Color.parseColor("#6B7280")
+        window.decorView.setBackgroundColor(bg)
         readerRoot.setBackgroundColor(bg)
         readerFooter.setBackgroundColor(bg)
         webView.setBackgroundColor(bg)
