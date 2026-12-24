@@ -1435,20 +1435,19 @@ class ReaderActivity : AppCompatActivity() {
             var ttsSentences = [];
             var ttsSentIdx = 0;
 
+            function isLeafBlock(el) {
+                return !el.querySelector('p,h1,h2,h3,h4,li,blockquote,div');
+            }
+
             function collectTtsBlocks() {
-                var raw = document.querySelectorAll('h1,h2,h3,h4,p,li,blockquote');
+                var raw = document.querySelectorAll('h1,h2,h3,h4,p,li,blockquote,div');
                 var list = [];
                 for (var i = 0; i < raw.length; i++) {
-                    var txt = (raw[i].innerText || '').trim();
-                    if (txt.length > 0) list.push(raw[i]);
-                }
-                if (list.length === 0) {
-                    var divs = document.querySelectorAll('div');
-                    for (var j = 0; j < divs.length; j++) {
-                        if (divs[j].children.length === 0 && (divs[j].innerText || '').trim().length > 0) {
-                            list.push(divs[j]);
-                        }
-                    }
+                    var el = raw[i];
+                    if (el.id === '__ebook_wrap') continue;
+                    if (!isLeafBlock(el)) continue;
+                    var txt = (el.innerText || el.textContent || '').trim();
+                    if (txt.length > 0) list.push(el);
                 }
                 return list;
             }
@@ -1460,30 +1459,37 @@ class ReaderActivity : AppCompatActivity() {
 
             function splitSentences(text) {
                 var m = text.match(/[^.!?;…\n]+[.!?;…]*\s*/g);
-                if (!m) return [text.trim()];
+                if (!m) return [text];
                 var out = [];
                 for (var i = 0; i < m.length; i++) {
-                    var s = m[i].trim();
-                    if (s.length > 0) out.push(s);
+                    if (m[i].trim().length > 0) out.push(m[i]);
                 }
-                return out.length > 0 ? out : [text.trim()];
+                return out.length > 0 ? out : [text];
             }
 
+            // Wrap sentences in-place using TreeWalker so <br>, <b>, <i>, and layout NEVER shift!
             function prepareBlock(block) {
                 if (block.getAttribute('data-tts-wrapped') === '1') {
                     return block.querySelectorAll('span.__tts_sent');
                 }
-                var text = (block.innerText || '').trim();
-                var sents = splitSentences(text);
-                var frag = document.createDocumentFragment();
-                for (var i = 0; i < sents.length; i++) {
-                    var sp = document.createElement('span');
-                    sp.className = '__tts_sent';
-                    sp.textContent = sents[i] + (i < sents.length - 1 ? ' ' : '');
-                    frag.appendChild(sp);
+                var textNodes = [];
+                var walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, null, false);
+                var n;
+                while ((n = walker.nextNode())) {
+                    if ((n.nodeValue || '').trim().length > 0) textNodes.push(n);
                 }
-                block.innerHTML = '';
-                block.appendChild(frag);
+                for (var i = 0; i < textNodes.length; i++) {
+                    var tn = textNodes[i];
+                    var sents = splitSentences(tn.nodeValue || '');
+                    var frag = document.createDocumentFragment();
+                    for (var j = 0; j < sents.length; j++) {
+                        var sp = document.createElement('span');
+                        sp.className = '__tts_sent';
+                        sp.textContent = sents[j];
+                        frag.appendChild(sp);
+                    }
+                    if (tn.parentNode) tn.parentNode.replaceChild(frag, tn);
+                }
                 block.setAttribute('data-tts-wrapped', '1');
                 return block.querySelectorAll('span.__tts_sent');
             }
@@ -1531,45 +1537,68 @@ class ReaderActivity : AppCompatActivity() {
                     if (window.AndroidReader) window.AndroidReader.onTtsChapterEnd();
                     return;
                 }
-                // Find the EXACT block currently visible near the top of this screen/page!
+                // Pick the FIRST leaf block visible in the current viewport/page!
                 var startBlockIdx = -1;
-                var hitEl = null;
-                for (var sy = 24; sy <= Math.min(260, window.innerHeight * 0.55); sy += 24) {
-                    var el = document.elementFromPoint(window.innerWidth * 0.5, sy);
-                    if (el && el !== document.body && el !== document.documentElement) {
-                        var candidate = el.closest ? el.closest('h1,h2,h3,h4,p,li,blockquote') : null;
-                        if (candidate && (candidate.innerText || '').trim().length > 0) {
-                            hitEl = candidate;
+                if (paged) {
+                    var wrap = document.getElementById('__ebook_wrap');
+                    var wrapLeft = wrap ? wrap.getBoundingClientRect().left : 0;
+                    var minX = curPage * pageWidth;
+                    var maxX = minX + pageWidth;
+                    for (var i = 0; i < ttsBlocks.length; i++) {
+                        var pr = ttsBlocks[i].getBoundingClientRect();
+                        var relLeft = pr.left - wrapLeft;
+                        var relRight = pr.right - wrapLeft;
+                        if (relRight > minX + 8 && relLeft < maxX - 8) {
+                            startBlockIdx = i;
                             break;
                         }
                     }
-                }
-                if (hitEl) {
-                    for (var k = 0; k < ttsBlocks.length; k++) {
-                        if (ttsBlocks[k] === hitEl) { startBlockIdx = k; break; }
+                } else {
+                    for (var j = 0; j < ttsBlocks.length; j++) {
+                        var r = ttsBlocks[j].getBoundingClientRect();
+                        if (r.top >= -12 && r.top < window.innerHeight * 0.92 && r.bottom > 10) {
+                            startBlockIdx = j;
+                            break;
+                        }
                     }
-                }
-                if (startBlockIdx < 0) {
-                    startBlockIdx = 0;
-                    for (var i = 0; i < ttsBlocks.length; i++) {
-                        var r = ttsBlocks[i].getBoundingClientRect();
-                        if (paged) {
-                            if (r.right > 16 && r.left < pageWidth - 10) { startBlockIdx = i; break; }
-                        } else {
-                            if (r.bottom > 24 && r.top < window.innerHeight) { startBlockIdx = i; break; }
+                    if (startBlockIdx < 0) {
+                        for (var m = 0; m < ttsBlocks.length; m++) {
+                            var mr = ttsBlocks[m].getBoundingClientRect();
+                            if (mr.bottom > 40 && mr.top < window.innerHeight) {
+                                startBlockIdx = m;
+                                break;
+                            }
                         }
                     }
                 }
+                if (startBlockIdx < 0) startBlockIdx = 0;
+
                 ttsBlockIdx = startBlockIdx;
                 ttsSentences = prepareBlock(ttsBlocks[ttsBlockIdx]);
-                // Pick the FIRST sentence inside this block that is ACTUALLY visible on page n!
+
+                // Pick the FIRST sentence span actually visible inside this page/viewport!
                 ttsSentIdx = 0;
-                for (var s = 0; s < ttsSentences.length; s++) {
-                    var sr = ttsSentences[s].getBoundingClientRect();
-                    if (paged) {
-                        if (sr.right > 8 && sr.left >= -10 && sr.left < pageWidth) { ttsSentIdx = s; break; }
-                    } else {
-                        if (sr.bottom > 16 && sr.top < window.innerHeight) { ttsSentIdx = s; break; }
+                if (paged) {
+                    var wrap2 = document.getElementById('__ebook_wrap');
+                    var wl2 = wrap2 ? wrap2.getBoundingClientRect().left : 0;
+                    var mn = curPage * pageWidth;
+                    var mx = mn + pageWidth;
+                    for (var s = 0; s < ttsSentences.length; s++) {
+                        var sr = ttsSentences[s].getBoundingClientRect();
+                        var sl = sr.left - wl2;
+                        var srRight = sr.right - wl2;
+                        if (srRight > mn + 6 && sl < mx - 6 && sr.bottom > 10) {
+                            ttsSentIdx = s;
+                            break;
+                        }
+                    }
+                } else {
+                    for (var s2 = 0; s2 < ttsSentences.length; s2++) {
+                        var sr2 = ttsSentences[s2].getBoundingClientRect();
+                        if (sr2.bottom > 18 && sr2.top < window.innerHeight) {
+                            ttsSentIdx = s2;
+                            break;
+                        }
                     }
                 }
                 focusAndSpeakCurrent();
