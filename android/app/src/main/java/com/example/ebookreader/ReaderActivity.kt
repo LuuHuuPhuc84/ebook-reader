@@ -476,9 +476,9 @@ class ReaderActivity : AppCompatActivity() {
                 val dy = ev.y - downY
                 val elapsed = ev.eventTime - downTime
 
-                // Horizontal swipe in paged mode -> turn page
-                if (ev.actionMasked == MotionEvent.ACTION_UP && prefs.pagedMode &&
-                    abs(dx) > width * 0.14f && abs(dx) > abs(dy) * 1.4f
+                // Horizontal swipe left/right -> turn page in ALL reading modes!
+                if (ev.actionMasked == MotionEvent.ACTION_UP &&
+                    abs(dx) > width * 0.08f && abs(dx) > abs(dy) * 1.15f
                 ) {
                     if (dx < 0) turnPageNext() else turnPagePrev()
                     return true
@@ -1789,7 +1789,8 @@ class ReaderActivity : AppCompatActivity() {
                 } else {
                     var maxScroll = document.documentElement.scrollHeight - window.innerHeight;
                     if (window.scrollY >= maxScroll - 8) return true;
-                    window.scrollBy(0, Math.round(window.innerHeight * 0.88));
+                    var step = Math.round(window.innerHeight * ${if (prefs.scrollMode == ScrollMode.VERTICAL_PAGE) "0.985" else "0.96"});
+                    window.scrollBy(0, step);
                     reportProgress();
                     return false;
                 }
@@ -1805,7 +1806,8 @@ class ReaderActivity : AppCompatActivity() {
                     return false;
                 } else {
                     if (window.scrollY <= 8) return true;
-                    window.scrollBy(0, -Math.round(window.innerHeight * 0.88));
+                    var step = Math.round(window.innerHeight * ${if (prefs.scrollMode == ScrollMode.VERTICAL_PAGE) "0.985" else "0.96"});
+                    window.scrollBy(0, -step);
                     reportProgress();
                     return false;
                 }
