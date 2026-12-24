@@ -126,14 +126,14 @@ object ReaderHtmlBuilder {
                 padding: 0 2px;
             }
             #__bottom_mask {
-                position: fixed;
-                left: 0;
-                right: 0;
-                bottom: 0;
+                position: fixed !important;
+                left: 0 !important;
+                right: 0 !important;
+                bottom: 0 !important;
                 height: 0;
                 background-color: ${t.bgHex} !important;
-                pointer-events: none;
-                z-index: 9999;
+                pointer-events: none !important;
+                z-index: 2147483647 !important;
             }
         </style>
         """.trimIndent()
@@ -206,7 +206,7 @@ object ReaderHtmlBuilder {
                     var linesPerPage = Math.max(1, Math.floor((vh - 4) / lh));
                     return Math.round(linesPerPage * lh);
                 }
-                return Math.round(vh * 0.96);
+                return Math.round(vh);
             }
 
             window.__setSelectable = function(on) {
@@ -485,24 +485,27 @@ object ReaderHtmlBuilder {
                 if (!mask) {
                     mask = document.createElement('div');
                     mask.id = '__bottom_mask';
+                    mask.style.setProperty('background-color', '${t.bgHex}', 'important');
                     document.body.appendChild(mask);
                 }
                 var vh = window.innerHeight || 640;
                 var ov = findFirstOverflowLine();
                 if (ov.top > 0 && ov.top < vh) {
-                    mask.style.height = Math.ceil(vh - ov.top + 2) + 'px';
+                    mask.style.height = Math.ceil(vh - ov.top + 4) + 'px';
                 } else {
                     mask.style.height = '0px';
                 }
             }
 
             function getSmartNextScrollY() {
+                var vh = window.innerHeight || 640;
                 var ov = findFirstOverflowLine();
-                if (ov.top > 0) {
-                    // Exact match with the masked line -> zero repeated lines & zero missing lines!
-                    return Math.max(1, Math.floor(ov.top) - 2);
+                if (ov.top > 0 && ov.top < vh) {
+                    // Scroll strictly to the masked line's top -> zero repeat, zero lost text!
+                    return Math.max(1, Math.floor(ov.top));
                 }
-                return getVerticalStep();
+                // Paragraph gap landed right at bottom edge -> advance full viewport height (never repeat last line!)
+                return vh;
             }
 
             window.__readerNextPage = function() {
@@ -516,6 +519,7 @@ object ReaderHtmlBuilder {
                     var maxScroll = document.documentElement.scrollHeight - window.innerHeight;
                     if (window.scrollY >= maxScroll - 8) return true;
                     window.scrollBy(0, getSmartNextScrollY());
+                    updateBottomMask();
                     setTimeout(updateBottomMask, 60);
                     reportProgress();
                     return false;
@@ -532,6 +536,7 @@ object ReaderHtmlBuilder {
                 } else {
                     if (window.scrollY <= 8) return true;
                     window.scrollBy(0, -getVerticalStep());
+                    updateBottomMask();
                     setTimeout(updateBottomMask, 60);
                     reportProgress();
                     return false;
