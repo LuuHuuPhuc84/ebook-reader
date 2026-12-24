@@ -47,6 +47,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.example.ebookreader.data.BookRepository
 import com.example.ebookreader.data.ReaderPrefsStore
 import com.example.ebookreader.model.BookDocument
@@ -303,6 +305,20 @@ class ReaderActivity : AppCompatActivity() {
         btnSettings = findViewById(R.id.btnSettings)
 
         tvBookTitle.text = bookItem?.title.orEmpty()
+
+        // Ensure overlay toolbars sit cleanly below the status bar & above the nav bar when visible
+        ViewCompat.setOnApplyWindowInsetsListener(readerRoot) { _, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            (topBar.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+                lp.topMargin = bars.top
+                topBar.layoutParams = lp
+            }
+            (bottomBar.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+                lp.bottomMargin = bars.bottom
+                bottomBar.layoutParams = lp
+            }
+            insets
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")

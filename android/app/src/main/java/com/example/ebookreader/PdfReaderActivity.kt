@@ -31,6 +31,8 @@ import android.widget.TextView
 import android.widget.Toast
 import android.content.pm.ActivityInfo
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.example.ebookreader.data.BookRepository
@@ -211,6 +213,20 @@ class PdfReaderActivity : AppCompatActivity() {
 
         tvTitle.text = bookItem?.title.orEmpty()
         updateNightLabel()
+
+        val pdfRoot = findViewById<View>(R.id.pdfRoot)
+        ViewCompat.setOnApplyWindowInsetsListener(pdfRoot) { _, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            (topBar.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { lp ->
+                lp.topMargin = bars.top
+                topBar.layoutParams = lp
+            }
+            (bottomBar.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { lp ->
+                lp.bottomMargin = bars.bottom
+                bottomBar.layoutParams = lp
+            }
+            insets
+        }
 
         findViewById<ImageButton>(R.id.btnPdfBack).setOnClickListener {
             saveProgress()
