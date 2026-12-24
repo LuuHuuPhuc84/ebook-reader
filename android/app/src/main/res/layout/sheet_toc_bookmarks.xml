@@ -29,4 +29,16 @@
         android:text="Chưa có dữ liệu"
         android:textColor="@color/text_secondary"
         android:visibility="gone" />
+
+    <Button
+        android:id="@+id/btnExportBookmarks"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_margin="12dp"
+        android:backgroundTint="@color/brand_primary"
+        android:text="Xuất / Chia sẻ đánh dấu (Markdown)"
+        android:textAllCaps="false"
+        android:textColor="@color/white"
+        android:textStyle="bold"
+        android:visibility="gone" />
 </LinearLayout>

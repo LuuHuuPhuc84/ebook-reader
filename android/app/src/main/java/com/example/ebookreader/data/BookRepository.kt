@@ -41,6 +41,7 @@ class BookRepository(private val context: Context) {
                             overallProgress = o.optInt("overallProgress", 0).coerceIn(0, 100),
                             isFinished = o.optBoolean("isFinished", false),
                             shelfName = o.optString("shelfName", ""),
+                            totalReadingSeconds = o.optLong("totalReadingSeconds", 0L),
                             addedAt = o.optLong("addedAt", System.currentTimeMillis()),
                             lastReadAt = o.optLong("lastReadAt", 0L)
                         )
@@ -70,6 +71,7 @@ class BookRepository(private val context: Context) {
             o.put("overallProgress", b.overallProgress)
             o.put("isFinished", b.isFinished)
             o.put("shelfName", b.shelfName)
+            o.put("totalReadingSeconds", b.totalReadingSeconds)
             o.put("addedAt", b.addedAt)
             o.put("lastReadAt", b.lastReadAt)
             arr.put(o)
@@ -145,7 +147,7 @@ class BookRepository(private val context: Context) {
 
     fun getBookById(id: String): BookItem? = loadBooks().firstOrNull { it.id == id }
 
-    fun updateProgress(bookId: String, chapterIndex: Int, scrollFraction: Float, chapterCount: Int) {
+    fun updateProgress(bookId: String, chapterIndex: Int, scrollFraction: Float, chapterCount: Int, addSeconds: Long = 0L) {
         val books = loadBooks()
         val idx = books.indexOfFirst { it.id == bookId }
         if (idx < 0) return
@@ -160,6 +162,7 @@ class BookRepository(private val context: Context) {
             scrollFraction = safeScroll,
             overallProgress = progress,
             isFinished = existing.isFinished || progress >= 99,
+            totalReadingSeconds = existing.totalReadingSeconds + addSeconds.coerceAtLeast(0L),
             lastReadAt = System.currentTimeMillis()
         )
         saveBooks(books)

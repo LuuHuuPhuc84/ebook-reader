@@ -140,25 +140,33 @@
             android:textStyle="bold" />
 
         <ImageButton
+            android:id="@+id/btnTts"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Nghe sách"
+            android:src="@drawable/ic_headphones" />
+
+        <ImageButton
             android:id="@+id/btnSearchBook"
-            android:layout_width="42dp"
-            android:layout_height="42dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Tìm trong sách"
             android:src="@drawable/ic_search" />
 
         <ImageButton
             android:id="@+id/btnBookmark"
-            android:layout_width="42dp"
-            android:layout_height="42dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Đánh dấu trang"
             android:src="@drawable/ic_bookmark_outline" />
 
         <ImageButton
             android:id="@+id/btnToc"
-            android:layout_width="42dp"
-            android:layout_height="42dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Mục lục"
             android:src="@drawable/ic_toc" />
@@ -227,15 +235,29 @@
                 android:textSize="12sp" />
 
             <TextView
+                android:id="@+id/btnAutoScroll"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackground"
+                android:paddingStart="10dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="6dp"
+                android:text="Cuộn tự động"
+                android:textColor="#E5E7EB"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
                 android:id="@+id/btnSettings"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="?attr/selectableItemBackground"
                 android:drawableStart="@drawable/ic_text_size"
                 android:drawablePadding="6dp"
-                android:paddingStart="12dp"
+                android:paddingStart="10dp"
                 android:paddingTop="6dp"
-                android:paddingEnd="12dp"
+                android:paddingEnd="10dp"
                 android:paddingBottom="6dp"
                 android:text="Giao diện"
                 android:textColor="@color/white"

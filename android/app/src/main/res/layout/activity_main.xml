@@ -38,6 +38,15 @@
                     android:textStyle="bold" />
 
                 <ImageButton
+                    android:id="@+id/btnViewToggle"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Đổi kiểu hiển thị"
+                    android:padding="8dp"
+                    android:src="@drawable/ic_grid_view" />
+
+                <ImageButton
                     android:id="@+id/btnSearch"
                     android:layout_width="40dp"
                     android:layout_height="40dp"

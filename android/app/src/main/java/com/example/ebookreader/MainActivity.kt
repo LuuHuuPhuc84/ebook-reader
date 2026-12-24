@@ -19,6 +19,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.cardview.widget.CardView
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.example.ebookreader.data.BookRepository
@@ -37,6 +38,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var bookAdapter: BookAdapter
     private lateinit var shelfAdapter: ShelfAdapter
 
+    private lateinit var btnViewToggle: ImageButton
     private lateinit var btnSearch: ImageButton
     private lateinit var btnSort: ImageButton
     private lateinit var etSearch: EditText
@@ -61,6 +63,7 @@ class MainActivity : AppCompatActivity() {
 
     private var allBooks: List<BookItem> = emptyList()
     private var currentTab = 0 // 0 = Sách, 1 = Kệ sách
+    private var isGridView = false
     private var searchQuery = ""
     private var activeShelfKey: String? = null
     private var activeShelfTitle: String? = null
@@ -106,6 +109,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun bindViews() {
+        btnViewToggle = findViewById(R.id.btnViewToggle)
         btnSearch = findViewById(R.id.btnSearch)
         btnSort = findViewById(R.id.btnSort)
         etSearch = findViewById(R.id.etSearch)
@@ -139,11 +143,13 @@ class MainActivity : AppCompatActivity() {
             override fun onTabReselected(tab: TabLayout.Tab) {}
         })
 
+        isGridView = getSharedPreferences("ui_prefs", MODE_PRIVATE).getBoolean("is_grid", false)
         bookAdapter = BookAdapter(
             onClick = { openBook(it) },
             onMoreClick = { book, anchor -> showBookMenu(book, anchor) }
         )
-        recyclerBooks.layoutManager = LinearLayoutManager(this)
+        bookAdapter.isGrid = isGridView
+        applyLayoutManager()
         recyclerBooks.adapter = bookAdapter
 
         shelfAdapter = ShelfAdapter(
@@ -175,6 +181,14 @@ class MainActivity : AppCompatActivity() {
             } else {
                 importLauncher.launch(arrayOf("*/*"))
             }
+        }
+
+        btnViewToggle.setOnClickListener {
+            isGridView = !isGridView
+            getSharedPreferences("ui_prefs", MODE_PRIVATE).edit().putBoolean("is_grid", isGridView).apply()
+            bookAdapter.isGrid = isGridView
+            applyLayoutManager()
+            recyclerBooks.adapter = bookAdapter
         }
 
         btnSearch.setOnClickListener {
@@ -363,6 +377,16 @@ class MainActivity : AppCompatActivity() {
         return rows
     }
 
+    private fun applyLayoutManager() {
+        if (isGridView) {
+            recyclerBooks.layoutManager = GridLayoutManager(this, 3)
+            btnViewToggle.setImageResource(R.drawable.ic_list_view)
+        } else {
+            recyclerBooks.layoutManager = LinearLayoutManager(this)
+            btnViewToggle.setImageResource(R.drawable.ic_grid_view)
+        }
+    }
+
     private fun openBook(book: BookItem) {
         val intent = Intent(this, ReaderActivity::class.java)
         intent.putExtra(ReaderActivity.EXTRA_BOOK_ID, book.id)
@@ -490,6 +514,8 @@ class MainActivity : AppCompatActivity() {
         val sizeKb = book.fileSize / 1024.0
         val sizeText = if (sizeKb >= 1024) String.format(Locale.US, "%.2f MB", sizeKb / 1024.0) else String.format(Locale.US, "%.0f KB", sizeKb)
         val shelf = if (book.shelfName.isBlank()) "Chưa xếp kệ" else book.shelfName
+        val readMins = book.totalReadingSeconds / 60L
+        val timeText = if (readMins >= 60) "${readMins / 60} giờ ${readMins % 60} phút" else "$readMins phút"
         AlertDialog.Builder(this)
             .setTitle(book.title)
             .setMessage(
@@ -498,6 +524,7 @@ class MainActivity : AppCompatActivity() {
                     "Kệ sách: $shelf\n" +
                     "Dung lượng: $sizeText\n" +
                     "Số chương/phần: ${book.chapterCount}\n" +
+                    "Thời gian đã đọc: $timeText\n" +
                     "Tiến độ: ${book.overallProgress}% (Chương ${book.currentChapter + 1}/${book.chapterCount})"
             )
             .setPositiveButton("Đọc ngay") { _, _ -> openBook(book) }

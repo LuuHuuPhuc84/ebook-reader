@@ -16,6 +16,7 @@ data class BookItem(
     val overallProgress: Int = 0, // 0..100
     val isFinished: Boolean = false,
     val shelfName: String = "",
+    val totalReadingSeconds: Long = 0L,
     val addedAt: Long = System.currentTimeMillis(),
     val lastReadAt: Long = 0L
 )

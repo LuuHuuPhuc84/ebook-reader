@@ -22,14 +22,24 @@ class BookAdapter(
 ) : RecyclerView.Adapter<BookAdapter.VH>() {
 
     private var items: List<BookItem> = emptyList()
+    var isGrid: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                notifyDataSetChanged()
+            }
+        }
 
     fun submitList(list: List<BookItem>) {
         items = list
         notifyDataSetChanged()
     }
 
+    override fun getItemViewType(position: Int): Int = if (isGrid) 1 else 0
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-        val v = LayoutInflater.from(parent.context).inflate(R.layout.item_book, parent, false)
+        val layout = if (viewType == 1) R.layout.item_book_grid else R.layout.item_book
+        val v = LayoutInflater.from(parent.context).inflate(layout, parent, false)
         return VH(v)
     }
 
@@ -44,8 +54,9 @@ class BookAdapter(
         }
 
         holder.pbBook.progress = b.overallProgress
-        holder.tvProgressText.text = "${b.overallProgress}%"
-        holder.tvFinishedBadge.visibility = if (b.isFinished) View.VISIBLE else View.GONE
+        val mins = b.totalReadingSeconds / 60L
+        holder.tvProgressText.text = if (!isGrid && mins > 0L) "${b.overallProgress}% · ${mins}p" else "${b.overallProgress}%"
+        holder.tvFinishedBadge.visibility = if (!isGrid && b.isFinished) View.VISIBLE else View.GONE
 
         bindCover(holder.imgCover, holder.tvCoverFallback, b)
 

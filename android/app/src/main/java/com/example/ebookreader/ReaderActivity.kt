@@ -2,11 +2,14 @@ package com.example.ebookreader
 
 import android.annotation.SuppressLint
 import android.app.AlertDialog
+import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -88,6 +91,7 @@ class ReaderActivity : AppCompatActivity() {
     private lateinit var bottomBar: LinearLayout
     private lateinit var btnBack: ImageButton
     private lateinit var tvBookTitle: TextView
+    private lateinit var btnTts: ImageButton
     private lateinit var btnSearchBook: ImageButton
     private lateinit var btnBookmark: ImageButton
     private lateinit var btnToc: ImageButton
@@ -95,7 +99,33 @@ class ReaderActivity : AppCompatActivity() {
     private lateinit var btnNextChapter: ImageButton
     private lateinit var seekChapter: SeekBar
     private lateinit var tvBottomInfo: TextView
+    private lateinit var btnAutoScroll: TextView
     private lateinit var btnSettings: TextView
+
+    // Reading stats
+    private var sessionStartMs = 0L
+
+    // TTS (Nghe sách offline)
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var ttsPlaying = false
+    private var ttsSpeed = 1.0f
+    private var ttsQueue: MutableList<String> = mutableListOf()
+
+    // Auto-scroll (0 = off, 1 = slow, 2 = medium, 3 = fast)
+    private var autoScrollLevel = 0
+    private val autoScrollRunnable = object : Runnable {
+        override fun run() {
+            if (autoScrollLevel == 0 || prefs.pagedMode) return
+            val px = when (autoScrollLevel) {
+                1 -> 1
+                2 -> 2
+                else -> 4
+            }
+            webView.scrollBy(0, px)
+            mainHandler.postDelayed(this, 32L)
+        }
+    }
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
@@ -161,18 +191,23 @@ class ReaderActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        sessionStartMs = System.currentTimeMillis()
         mainHandler.post(clockRunnable)
+        if (autoScrollLevel > 0) mainHandler.post(autoScrollRunnable)
     }
 
     override fun onPause() {
         mainHandler.removeCallbacks(clockRunnable)
         mainHandler.removeCallbacks(longPressBrightnessRunnable)
+        mainHandler.removeCallbacks(autoScrollRunnable)
         saveProgress()
         super.onPause()
     }
 
     override fun onDestroy() {
         mainHandler.removeCallbacksAndMessages(null)
+        stopTts()
+        tts?.shutdown()
         document?.close()
         executor.shutdownNow()
         webView.destroy()
@@ -194,6 +229,7 @@ class ReaderActivity : AppCompatActivity() {
         bottomBar = findViewById(R.id.bottomBar)
         btnBack = findViewById(R.id.btnBack)
         tvBookTitle = findViewById(R.id.tvBookTitle)
+        btnTts = findViewById(R.id.btnTts)
         btnSearchBook = findViewById(R.id.btnSearchBook)
         btnBookmark = findViewById(R.id.btnBookmark)
         btnToc = findViewById(R.id.btnToc)
@@ -201,6 +237,7 @@ class ReaderActivity : AppCompatActivity() {
         btnNextChapter = findViewById(R.id.btnNextChapter)
         seekChapter = findViewById(R.id.seekChapter)
         tvBottomInfo = findViewById(R.id.tvBottomInfo)
+        btnAutoScroll = findViewById(R.id.btnAutoScroll)
         btnSettings = findViewById(R.id.btnSettings)
 
         tvBookTitle.text = bookItem?.title.orEmpty()
@@ -374,9 +411,15 @@ class ReaderActivity : AppCompatActivity() {
             saveProgress()
             finish()
         }
+        btnTts.setOnClickListener { toggleTts() }
+        btnTts.setOnLongClickListener {
+            showTtsSpeedDialog()
+            true
+        }
         btnSearchBook.setOnClickListener { showSearchDialog() }
         btnBookmark.setOnClickListener { toggleBookmark() }
         btnToc.setOnClickListener { showTocAndBookmarksSheet() }
+        btnAutoScroll.setOnClickListener { cycleAutoScroll() }
         btnSettings.setOnClickListener { showSettingsSheet() }
 
         btnPrevChapter.setOnClickListener {
@@ -546,7 +589,160 @@ class ReaderActivity : AppCompatActivity() {
     private fun saveProgress() {
         val item = bookItem ?: return
         val doc = document ?: return
-        repo.updateProgress(item.id, currentChapter, currentFraction, doc.chapterCount)
+        val now = System.currentTimeMillis()
+        val elapsedSec = if (sessionStartMs > 0L) ((now - sessionStartMs) / 1000L).coerceIn(0L, 3600L) else 0L
+        sessionStartMs = now
+        repo.updateProgress(item.id, currentChapter, currentFraction, doc.chapterCount, elapsedSec)
+    }
+
+    // --- TTS (Nghe sách offline) ---
+    private fun toggleTts() {
+        if (ttsPlaying) {
+            stopTts()
+            Toast.makeText(this, "Đã tạm dừng đọc giọng nói", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (tts == null) {
+            Toast.makeText(this, "Đang khởi động giọng đọc…", Toast.LENGTH_SHORT).show()
+            tts = TextToSpeech(this) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    val vi = Locale("vi", "VN")
+                    val res = tts?.setLanguage(vi)
+                    if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        tts?.language = Locale.getDefault()
+                    }
+                    tts?.setSpeechRate(ttsSpeed)
+                    tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) {}
+                        override fun onError(utteranceId: String?) {}
+                        override fun onDone(utteranceId: String?) {
+                            mainHandler.post { speakNextChunk() }
+                        }
+                    })
+                    ttsReady = true
+                    runOnUiThread { startTtsForCurrentChapter() }
+                } else {
+                    runOnUiThread {
+                        Toast.makeText(this, "Thiết bị chưa hỗ trợ TTS.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        } else if (ttsReady) {
+            startTtsForCurrentChapter()
+        }
+    }
+
+    private fun startTtsForCurrentChapter() {
+        val doc = document ?: return
+        val text = doc.getChapterPlainText(currentChapter).trim()
+        if (text.isEmpty()) {
+            Toast.makeText(this, "Chương này không có văn bản để đọc.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        ttsQueue.clear()
+        val maxLen = 800
+        var start = 0
+        while (start < text.length) {
+            val end = (start + maxLen).coerceAtMost(text.length)
+            val splitAt = if (end < text.length) {
+                val p = text.lastIndexOf('.', end)
+                if (p > start + 200) p + 1 else end
+            } else end
+            val chunk = text.substring(start, splitAt).trim()
+            if (chunk.isNotEmpty()) ttsQueue.add(chunk)
+            start = splitAt
+        }
+        ttsPlaying = true
+        btnTts.setColorFilter(Color.parseColor("#FF3B5C"))
+        Toast.makeText(this, "Đang đọc (${String.format(Locale.US, "%.2gx", ttsSpeed)}) • nhấn giữ để đổi tốc độ", Toast.LENGTH_SHORT).show()
+        speakNextChunk()
+    }
+
+    private fun speakNextChunk() {
+        if (!ttsPlaying) return
+        if (ttsQueue.isEmpty()) {
+            val doc = document ?: return
+            if (currentChapter < doc.chapterCount - 1) {
+                loadChapter(currentChapter + 1, 0f)
+                mainHandler.postDelayed({ startTtsForCurrentChapter() }, 700L)
+            } else {
+                stopTts()
+                Toast.makeText(this, "Đã đọc xong toàn bộ sách", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+        val next = ttsQueue.removeAt(0)
+        tts?.speak(next, TextToSpeech.QUEUE_FLUSH, null, "utt_${System.currentTimeMillis()}")
+    }
+
+    private fun stopTts() {
+        ttsPlaying = false
+        ttsQueue.clear()
+        tts?.stop()
+        btnTts.clearColorFilter()
+    }
+
+    private fun showTtsSpeedDialog() {
+        val labels = arrayOf("0.8x (Chậm)", "1.0x (Chuẩn)", "1.25x (Khá nhanh)", "1.5x (Nhanh)", "2.0x (Rất nhanh)")
+        val speeds = floatArrayOf(0.8f, 1.0f, 1.25f, 1.5f, 2.0f)
+        AlertDialog.Builder(this)
+            .setTitle("Tốc độ đọc giọng nói (TTS)")
+            .setItems(labels) { _, i ->
+                ttsSpeed = speeds[i]
+                tts?.setSpeechRate(ttsSpeed)
+                Toast.makeText(this, "Đã đặt tốc độ ${labels[i]}", Toast.LENGTH_SHORT).show()
+            }
+            .show()
+    }
+
+    // --- Auto-scroll (cuộn tự động rảnh tay) ---
+    private fun cycleAutoScroll() {
+        if (prefs.pagedMode) {
+            Toast.makeText(this, "Hãy tắt chế độ Lật trang ngang để dùng Cuộn tự động.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        autoScrollLevel = (autoScrollLevel + 1) % 4
+        mainHandler.removeCallbacks(autoScrollRunnable)
+        when (autoScrollLevel) {
+            0 -> {
+                btnAutoScroll.text = "Cuộn tự động"
+                btnAutoScroll.setTextColor(Color.parseColor("#E5E7EB"))
+            }
+            1 -> {
+                btnAutoScroll.text = "Cuộn: Chậm"
+                btnAutoScroll.setTextColor(Color.parseColor("#FFD166"))
+                mainHandler.post(autoScrollRunnable)
+            }
+            2 -> {
+                btnAutoScroll.text = "Cuộn: Vừa"
+                btnAutoScroll.setTextColor(Color.parseColor("#FFD166"))
+                mainHandler.post(autoScrollRunnable)
+            }
+            else -> {
+                btnAutoScroll.text = "Cuộn: Nhanh"
+                btnAutoScroll.setTextColor(Color.parseColor("#FF6B6B"))
+                mainHandler.post(autoScrollRunnable)
+            }
+        }
+    }
+
+    private fun shareBookmarks() {
+        val item = bookItem ?: return
+        if (bookmarks.isEmpty()) {
+            Toast.makeText(this, "Chưa có trang đánh dấu nào để xuất.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val sb = StringBuilder("# Đánh dấu & Ghi chú: ${item.title}\n")
+        sb.append("Tác giả: ${item.author}\n\n")
+        bookmarks.forEach { bm ->
+            sb.append("- **Chương ${bm.chapterIndex + 1}**: ${bm.label}\n")
+        }
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "Ghi chú: ${item.title}")
+            putExtra(Intent.EXTRA_TEXT, sb.toString())
+        }
+        startActivity(Intent.createChooser(shareIntent, "Xuất / chia sẻ ghi chú"))
     }
 
     private fun toggleBookmark() {
@@ -726,12 +922,15 @@ class ReaderActivity : AppCompatActivity() {
         val tabLayout = view.findViewById<TabLayout>(R.id.tocTabLayout)
         val lv = view.findViewById<ListView>(R.id.lvToc)
         val empty = view.findViewById<TextView>(R.id.tvTocEmpty)
+        val btnExport = view.findViewById<Button>(R.id.btnExportBookmarks)
+        btnExport.setOnClickListener { shareBookmarks() }
 
         tabLayout.addTab(tabLayout.newTab().setText("Mục lục (${doc.toc.size})"))
         tabLayout.addTab(tabLayout.newTab().setText("Đánh dấu (${bookmarks.size})"))
 
         fun showTab(pos: Int) {
             if (pos == 0) {
+                btnExport.visibility = View.GONE
                 if (doc.toc.isEmpty()) {
                     lv.visibility = View.GONE
                     empty.visibility = View.VISIBLE
@@ -752,6 +951,7 @@ class ReaderActivity : AppCompatActivity() {
                     lv.setOnItemLongClickListener(null)
                 }
             } else {
+                btnExport.visibility = if (bookmarks.isNotEmpty()) View.VISIBLE else View.GONE
                 if (bookmarks.isEmpty()) {
                     lv.visibility = View.GONE
                     empty.visibility = View.VISIBLE
