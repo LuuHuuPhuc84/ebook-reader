@@ -1106,6 +1106,7 @@ class ReaderActivity : AppCompatActivity() {
         val btnModePagedV = view.findViewById<Button>(R.id.btnModePagedV)
         val swKeepScreenOn = view.findViewById<SwitchCompat>(R.id.swKeepScreenOn)
         val swLockOrientation = view.findViewById<SwitchCompat>(R.id.swLockOrientation)
+        val swFullScreenCutout = view.findViewById<SwitchCompat>(R.id.swFullScreenCutout)
         val swVolumeKeys = view.findViewById<SwitchCompat>(R.id.swVolumeKeys)
         val tvTtsSpeedLabel = view.findViewById<TextView>(R.id.tvTtsSpeedLabel)
         val seekTtsSpeed = view.findViewById<SeekBar>(R.id.seekTtsSpeed)
@@ -1275,6 +1276,18 @@ class ReaderActivity : AppCompatActivity() {
             prefsStore.save(prefs)
             applyWindowPrefs()
             Toast.makeText(this, if (checked) "Đã khoá xoay màn hình" else "Đã mở khoá xoay màn hình", Toast.LENGTH_SHORT).show()
+        }
+
+        swFullScreenCutout.isChecked = prefs.useFullScreenCutout
+        swFullScreenCutout.setOnCheckedChangeListener { _, checked ->
+            prefs = prefs.copy(useFullScreenCutout = checked)
+            prefsStore.save(prefs)
+            applyWindowPrefs()
+            Toast.makeText(
+                this,
+                if (checked) "Đã bật full màn hình vùng camera" else "Đã cắt vùng từ camera trở lên",
+                Toast.LENGTH_SHORT
+            ).show()
         }
 
         swVolumeKeys.isChecked = prefs.volumeKeysTurnPage

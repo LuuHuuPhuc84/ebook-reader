@@ -315,6 +315,13 @@
                     android:textColor="@color/text_primary" />
 
                 <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/swFullScreenCutout"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:text="Full màn hình vùng camera (tắt = cắt từ camera)"
+                    android:textColor="@color/text_primary" />
+
+                <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/swVolumeKeys"
                     android:layout_width="match_parent"
                     android:layout_height="44dp"

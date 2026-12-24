@@ -24,6 +24,7 @@ class ReaderPrefsStore(context: Context) {
             scrollMode = mode,
             keepScreenOn = prefs.getBoolean("keepScreenOn", true),
             lockOrientation = prefs.getBoolean("lockOrientation", false),
+            useFullScreenCutout = prefs.getBoolean("useFullScreenCutout", true),
             brightness = prefs.getFloat("brightness", -1f),
             volumeKeysTurnPage = prefs.getBoolean("volumeKeysTurnPage", true),
             ttsSpeed = prefs.getFloat("ttsSpeed", 1.0f).coerceIn(0.6f, 2.5f),
@@ -43,6 +44,7 @@ class ReaderPrefsStore(context: Context) {
             .putString("scrollMode", p.scrollMode.id)
             .putBoolean("keepScreenOn", p.keepScreenOn)
             .putBoolean("lockOrientation", p.lockOrientation)
+            .putBoolean("useFullScreenCutout", p.useFullScreenCutout)
             .putFloat("brightness", p.brightness)
             .putBoolean("volumeKeysTurnPage", p.volumeKeysTurnPage)
             .putFloat("ttsSpeed", p.ttsSpeed)

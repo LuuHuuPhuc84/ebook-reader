@@ -116,6 +116,7 @@ data class ReaderPrefs(
     val scrollMode: ScrollMode = ScrollMode.VERTICAL,
     val keepScreenOn: Boolean = true,
     val lockOrientation: Boolean = false,
+    val useFullScreenCutout: Boolean = true,
     val brightness: Float = -1f, // -1 = system default
     val volumeKeysTurnPage: Boolean = true,
     val ttsSpeed: Float = 1.0f,
