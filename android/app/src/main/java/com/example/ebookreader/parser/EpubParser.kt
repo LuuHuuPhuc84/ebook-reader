@@ -30,6 +30,9 @@ class EpubDocument(file: File, fallbackTitle: String) : BookDocument {
     private val spineIndexMap = HashMap<String, Int>()
     private val manifestMap = HashMap<String, ManifestItem>()
     private val tocEntries = mutableListOf<TocEntry>()
+    private var pendingCoverMetaId: String? = null
+    private var pendingNavHref: String? = null
+    private var pendingNcxId: String? = null
 
     override val chapterCount: Int
         get() = spinePaths.size.coerceAtLeast(1)
@@ -200,10 +203,6 @@ class EpubDocument(file: File, fallbackTitle: String) : BookDocument {
         pendingNavHref = navHref
         pendingNcxId = ncxId
     }
-
-    private var pendingCoverMetaId: String? = null
-    private var pendingNavHref: String? = null
-    private var pendingNcxId: String? = null
 
     private fun rebuildSpineIndex() {
         spineIndexMap.clear()
