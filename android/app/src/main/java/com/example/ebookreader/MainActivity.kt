@@ -356,6 +356,7 @@ class MainActivity : AppCompatActivity() {
             "FMT_MOBI" -> list = list.filter { it.format.equals("MOBI", true) }
             "FMT_PRC" -> list = list.filter { it.format.equals("PRC", true) }
             "FMT_PDF" -> list = list.filter { it.format.equals("PDF", true) }
+            "FMT_TXT" -> list = list.filter { it.format.equals("TXT", true) }
             else -> {
                 if (activeShelfKey!!.startsWith("CUSTOM:")) {
                     val name = activeShelfKey!!.removePrefix("CUSTOM:")
@@ -388,6 +389,7 @@ class MainActivity : AppCompatActivity() {
         rows.add(ShelfRow("FMT_MOBI", "Định dạng MOBI", allBooks.count { it.format.equals("MOBI", true) }, Color.parseColor("#7C3AED")))
         rows.add(ShelfRow("FMT_PRC", "Định dạng PRC", allBooks.count { it.format.equals("PRC", true) }, Color.parseColor("#D97706")))
         rows.add(ShelfRow("FMT_PDF", "Định dạng PDF", allBooks.count { it.format.equals("PDF", true) }, Color.parseColor("#DC2626")))
+        rows.add(ShelfRow("FMT_TXT", "Định dạng TXT", allBooks.count { it.format.equals("TXT", true) }, Color.parseColor("#0D9488")))
 
         val customShelves = repo.loadCustomShelves()
         for (name in customShelves) {

@@ -139,6 +139,27 @@ object ReaderHtmlBuilder {
             var marginPx = ${prefs.marginDp};
             var lastFrac = 0;
 
+            function getVisibleSnippet() {
+                var nodes = document.querySelectorAll('p,h1,h2,h3,h4,li,blockquote');
+                for (var i = 0; i < nodes.length; i++) {
+                    var r = nodes[i].getBoundingClientRect();
+                    if (paged) {
+                        var wrap = document.getElementById('__ebook_wrap');
+                        var wl = wrap ? wrap.getBoundingClientRect().left : 0;
+                        var rl = r.left - wl;
+                        var rr = r.right - wl;
+                        if (rr > curPage * pageWidth + 8 && rl < (curPage + 1) * pageWidth - 8 && r.bottom > 16) {
+                            return (nodes[i].innerText || '').replace(/\s+/g, ' ').trim().slice(0, 48);
+                        }
+                    } else {
+                        if (r.top >= -12 && r.top < window.innerHeight * 0.65 && r.bottom > 16) {
+                            return (nodes[i].innerText || '').replace(/\s+/g, ' ').trim().slice(0, 48);
+                        }
+                    }
+                }
+                return '';
+            }
+
             function reportProgress() {
                 if (!window.AndroidReader) return;
                 var frac = 0;
@@ -150,6 +171,10 @@ object ReaderHtmlBuilder {
                 }
                 lastFrac = frac;
                 window.AndroidReader.onProgress(frac);
+                if (window.AndroidReader.onSnippet) {
+                    var sn = getVisibleSnippet();
+                    if (sn.length >= 10) window.AndroidReader.onSnippet(sn);
+                }
             }
 
             function setWrapTransform(px, animate) {
@@ -227,7 +252,7 @@ object ReaderHtmlBuilder {
                 }
             }
 
-            window.__readerInit = function(isPaged, startFrac, anchorId) {
+            window.__readerInit = function(isPaged, startFrac, anchorId, restoreSnippet) {
                 paged = !!isPaged;
                 pageWidth = window.innerWidth || 360;
                 lastFrac = startFrac || 0;
@@ -235,6 +260,27 @@ object ReaderHtmlBuilder {
                 if (anchorId && anchorId.length > 0) {
                     setTimeout(function() { scrollToAnchorOrFrac(lastFrac, anchorId, false); }, 160);
                     setTimeout(function() { scrollToAnchorOrFrac(lastFrac, anchorId, false); }, 450);
+                } else if (restoreSnippet && restoreSnippet.length >= 10) {
+                    // Exact sentence/snippet position restore after font-size or rotation change!
+                    var key = restoreSnippet.slice(0, 32).toLowerCase();
+                    var nodes = document.querySelectorAll('p,h1,h2,h3,h4,li,blockquote');
+                    for (var i = 0; i < nodes.length; i++) {
+                        var txt = (nodes[i].innerText || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                        if (txt.indexOf(key) >= 0) {
+                            if (paged) {
+                                var wrap = document.getElementById('__ebook_wrap');
+                                if (wrap) {
+                                    var nr = nodes[i].getBoundingClientRect();
+                                    var wr = wrap.getBoundingClientRect();
+                                    curPage = Math.min(totalPages - 1, Math.max(0, Math.floor((nr.left - wr.left) / pageWidth)));
+                                    setWrapTransform(-curPage * pageWidth, false);
+                                }
+                            } else {
+                                nodes[i].scrollIntoView({ behavior: 'auto', block: 'start' });
+                            }
+                            break;
+                        }
+                    }
                 }
                 setTimeout(reportProgress, 200);
             };

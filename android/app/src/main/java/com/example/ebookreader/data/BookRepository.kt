@@ -42,6 +42,7 @@ class BookRepository(private val context: Context) {
                             isFinished = o.optBoolean("isFinished", false),
                             shelfName = o.optString("shelfName", ""),
                             totalReadingSeconds = o.optLong("totalReadingSeconds", 0L),
+                            lastSnippet = o.optString("lastSnippet", ""),
                             addedAt = o.optLong("addedAt", System.currentTimeMillis()),
                             lastReadAt = o.optLong("lastReadAt", 0L)
                         )
@@ -72,11 +73,12 @@ class BookRepository(private val context: Context) {
             o.put("isFinished", b.isFinished)
             o.put("shelfName", b.shelfName)
             o.put("totalReadingSeconds", b.totalReadingSeconds)
+            o.put("lastSnippet", b.lastSnippet)
             o.put("addedAt", b.addedAt)
             o.put("lastReadAt", b.lastReadAt)
             arr.put(o)
         }
-        libraryFile.writeText(arr.toString(), Charsets.UTF_8)
+        writeAtomic(libraryFile, arr.toString())
     }
 
     fun importBook(uri: Uri): Result<BookItem> {
@@ -88,8 +90,9 @@ class BookRepository(private val context: Context) {
                 "mobi" -> "MOBI"
                 "prc" -> "PRC"
                 "pdf" -> "PDF"
+                "txt" -> "TXT"
                 else -> detectFormatFromUri(uri)
-                    ?: return Result.failure(IllegalArgumentException("Chỉ hỗ trợ file .epub, .mobi, .prc, .pdf"))
+                    ?: return Result.failure(IllegalArgumentException("Chỉ hỗ trợ file .epub, .mobi, .prc, .pdf, .txt"))
             }
 
             val id = UUID.randomUUID().toString()
@@ -176,7 +179,14 @@ class BookRepository(private val context: Context) {
 
     fun getBookById(id: String): BookItem? = loadBooks().firstOrNull { it.id == id }
 
-    fun updateProgress(bookId: String, chapterIndex: Int, scrollFraction: Float, chapterCount: Int, addSeconds: Long = 0L) {
+    fun updateProgress(
+        bookId: String,
+        chapterIndex: Int,
+        scrollFraction: Float,
+        chapterCount: Int,
+        addSeconds: Long = 0L,
+        snippet: String? = null
+    ) {
         val books = loadBooks()
         val idx = books.indexOfFirst { it.id == bookId }
         if (idx < 0) return
@@ -192,9 +202,22 @@ class BookRepository(private val context: Context) {
             overallProgress = progress,
             isFinished = existing.isFinished || progress >= 99,
             totalReadingSeconds = existing.totalReadingSeconds + addSeconds.coerceAtLeast(0L),
+            lastSnippet = snippet?.take(64) ?: existing.lastSnippet,
             lastReadAt = System.currentTimeMillis()
         )
         saveBooks(books)
+    }
+
+    private fun writeAtomic(file: File, content: String) {
+        val tmp = File(file.parentFile, "${file.name}.tmp")
+        tmp.outputStream().use { out ->
+            out.write(content.toByteArray(Charsets.UTF_8))
+            out.fd.sync()
+        }
+        if (!tmp.renameTo(file)) {
+            file.writeText(content, Charsets.UTF_8)
+            tmp.delete()
+        }
     }
 
     fun toggleFinished(bookId: String): Boolean {
@@ -221,6 +244,7 @@ class BookRepository(private val context: Context) {
             scrollFraction = 0f,
             overallProgress = 0,
             isFinished = false,
+            lastSnippet = "",
             lastReadAt = System.currentTimeMillis()
         )
         saveBooks(books)
@@ -344,7 +368,7 @@ class BookRepository(private val context: Context) {
             o.put("createdAt", b.createdAt)
             arr.put(o)
         }
-        bookmarksFile(bookId).writeText(arr.toString(), Charsets.UTF_8)
+        writeAtomic(bookmarksFile(bookId), arr.toString())
     }
 
     private fun resolveDisplayName(uri: Uri): String? {
@@ -363,6 +387,7 @@ class BookRepository(private val context: Context) {
         val mime = context.contentResolver.getType(uri)?.lowercase(Locale.ROOT).orEmpty()
         if (mime.contains("epub")) return "EPUB"
         if (mime.contains("pdf")) return "PDF"
+        if (mime.contains("text/plain")) return "TXT"
         if (mime.contains("mobi")) return "MOBI"
         if (mime.contains("prc") || mime.contains("palm")) return "PRC"
 

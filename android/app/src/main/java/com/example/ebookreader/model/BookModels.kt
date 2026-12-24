@@ -6,7 +6,7 @@ data class BookItem(
     val id: String,
     val title: String,
     val author: String,
-    val format: String, // EPUB, MOBI, PRC
+    val format: String, // EPUB, MOBI, PRC, PDF, TXT
     val filePath: String,
     val coverPath: String? = null,
     val fileSize: Long = 0L,
@@ -17,6 +17,7 @@ data class BookItem(
     val isFinished: Boolean = false,
     val shelfName: String = "",
     val totalReadingSeconds: Long = 0L,
+    val lastSnippet: String = "",
     val addedAt: Long = System.currentTimeMillis(),
     val lastReadAt: Long = 0L
 )

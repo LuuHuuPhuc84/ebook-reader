@@ -341,6 +341,7 @@ class SyncManager(private val context: Context) {
                     "EPUB" -> "application/epub+zip"
                     "MOBI" -> "application/x-mobipocket-ebook"
                     "PDF" -> "application/pdf"
+                    "TXT" -> "text/plain"
                     else -> "application/octet-stream"
                 }
                 uploadBinaryToFolder(accessToken, f.name, booksFolderId, mime, f.readBytes())

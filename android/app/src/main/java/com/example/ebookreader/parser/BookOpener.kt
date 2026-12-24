@@ -10,6 +10,7 @@ object BookOpener {
         return when (fmt) {
             "EPUB" -> EpubDocument(file, fallbackTitle)
             "MOBI", "PRC" -> MobiDocument(file, fallbackTitle, fmt)
+            "TXT" -> TxtDocument(file, fallbackTitle)
             else -> {
                 // Auto-detect by magic bytes (PK = ZIP/EPUB)
                 val header = ByteArray(4)

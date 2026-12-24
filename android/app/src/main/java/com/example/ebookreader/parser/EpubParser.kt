@@ -14,6 +14,7 @@ import java.util.zip.ZipFile
 
 class EpubDocument(file: File, fallbackTitle: String) : BookDocument {
     private val zip = ZipFile(file)
+    private val zipLock = Any()
     private val entryMap = HashMap<String, ZipEntry>()
 
     override var title: String = fallbackTitle
@@ -393,7 +394,9 @@ class EpubDocument(file: File, fallbackTitle: String) : BookDocument {
         val clean = normalizePath(decodeUrlSafe(path.substringBefore('#').substringBefore('?')))
         val entry = getZipEntry(clean) ?: return null
         return try {
-            val bytes = zip.getInputStream(entry).use(InputStream::readBytes)
+            val bytes = synchronized(zipLock) {
+                zip.getInputStream(entry).use(InputStream::readBytes)
+            }
             BookResource(bytes, guessMimeType(clean))
         } catch (_: Exception) {
             null
@@ -411,9 +414,11 @@ class EpubDocument(file: File, fallbackTitle: String) : BookDocument {
     }
 
     override fun close() {
-        try {
-            zip.close()
-        } catch (_: Exception) {
+        synchronized(zipLock) {
+            try {
+                zip.close()
+            } catch (_: Exception) {
+            }
         }
     }
 

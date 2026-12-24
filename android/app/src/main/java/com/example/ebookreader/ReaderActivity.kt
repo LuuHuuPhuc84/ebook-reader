@@ -57,6 +57,7 @@ import com.example.ebookreader.model.ReaderPrefs
 import com.example.ebookreader.model.ReaderTheme
 import com.example.ebookreader.model.ScrollMode
 import com.example.ebookreader.parser.BookOpener
+import com.example.ebookreader.reader.ReaderChromeHelper
 import com.example.ebookreader.reader.ReaderHtmlBuilder
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.tabs.TabLayout
@@ -86,7 +87,9 @@ class ReaderActivity : AppCompatActivity() {
 
     private var currentChapter = 0
     private var currentFraction = 0f
+    private var currentSnippet = ""
     private var pendingScrollFraction = 0f
+    private var pendingSnippet = ""
     private var pendingHighlight: String? = null
     private var pendingFragment: String? = null
     private var overlayVisible = false
@@ -235,7 +238,9 @@ class ReaderActivity : AppCompatActivity() {
         bookItem = item
         currentChapter = item.currentChapter
         currentFraction = item.scrollFraction
+        currentSnippet = item.lastSnippet
         pendingScrollFraction = item.scrollFraction
+        pendingSnippet = item.lastSnippet
         bookmarks = repo.loadBookmarks(item.id)
 
         bindViews()
@@ -358,8 +363,11 @@ class ReaderActivity : AppCompatActivity() {
                 pendingHighlight = null
                 val anchor = pendingFragment
                 pendingFragment = null
+                val snippetToRestore = pendingSnippet
+                pendingSnippet = ""
 
                 val anchorEsc = (anchor ?: "").replace("\\", "\\\\").replace("'", "\\'")
+                val snipEsc = snippetToRestore.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ")
                 val js = buildString {
                     append("if (window.__readerInit) window.__readerInit(")
                     append(if (prefs.pagedMode) "true" else "false")
@@ -367,6 +375,8 @@ class ReaderActivity : AppCompatActivity() {
                     append(frag)
                     append(", '")
                     append(anchorEsc)
+                    append("', '")
+                    append(snipEsc)
                     append("');")
                     if (!highlight.isNullOrBlank()) {
                         val esc = highlight.replace("\\", "\\\\").replace("'", "\\'")
@@ -657,44 +667,12 @@ class ReaderActivity : AppCompatActivity() {
         applySystemBarsVisibility(show = overlayVisible)
     }
 
-    private fun applySystemBarsVisibility(show: Boolean) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.insetsController?.let { ctrl ->
-                ctrl.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                if (show) {
-                    ctrl.show(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
-                } else {
-                    ctrl.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
-                }
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = if (show) {
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-            } else {
-                View.SYSTEM_UI_FLAG_FULLSCREEN or
-                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-            }
-        }
-    }
+    private fun applySystemBarsVisibility(show: Boolean) = ReaderChromeHelper.applySystemBarsVisibility(this, show)
 
-    private fun effectiveBrightness(): Float {
-        val attr = window.attributes.screenBrightness
-        return when {
-            attr in 0.01f..1.0f -> attr
-            prefs.brightness in 0.01f..1.0f -> prefs.brightness
-            else -> 0.5f
-        }
-    }
+    private fun effectiveBrightness(): Float = ReaderChromeHelper.effectiveBrightness(this, prefs)
 
     private fun applyBrightness(value: Float, save: Boolean) {
-        val safe = value.coerceIn(0.01f, 1.0f)
-        val lp = window.attributes
-        lp.screenBrightness = safe
-        window.attributes = lp
+        val safe = ReaderChromeHelper.applyBrightness(this, value)
         if (save) {
             prefs = prefs.copy(brightness = safe)
             prefsStore.save(prefs)
@@ -714,22 +692,7 @@ class ReaderActivity : AppCompatActivity() {
         mainHandler.postDelayed(hideBrightnessHudRunnable, 900L)
     }
 
-    private fun applyWindowPrefs() {
-        if (prefs.keepScreenOn) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        } else {
-            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
-        requestedOrientation = if (prefs.lockOrientation) {
-            ActivityInfo.SCREEN_ORIENTATION_LOCKED
-        } else {
-            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        }
-        val lp = window.attributes
-        lp.screenBrightness = if (prefs.brightness in 0.01f..1.0f) prefs.brightness else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-        window.attributes = lp
-        applySystemBarsVisibility(show = overlayVisible)
-    }
+    private fun applyWindowPrefs() = ReaderChromeHelper.applyWindowPrefs(this, prefs, overlayVisible)
 
     private fun applyThemeChrome() {
         val bg = Color.parseColor(prefs.theme.bgHex)
@@ -766,7 +729,7 @@ class ReaderActivity : AppCompatActivity() {
         val now = System.currentTimeMillis()
         val elapsedSec = if (sessionStartMs > 0L) ((now - sessionStartMs) / 1000L).coerceIn(0L, 3600L) else 0L
         sessionStartMs = now
-        repo.updateProgress(item.id, currentChapter, currentFraction, doc.chapterCount, elapsedSec)
+        repo.updateProgress(item.id, currentChapter, currentFraction, doc.chapterCount, elapsedSec, currentSnippet)
     }
 
     // --- TTS (Nghe sách offline) ---
@@ -1487,6 +1450,12 @@ class ReaderActivity : AppCompatActivity() {
                 updateFooter()
                 updateBookmarkIcon()
             }
+        }
+
+        @JavascriptInterface
+        fun onSnippet(snippet: String) {
+            val clean = snippet.trim()
+            if (clean.length >= 10) currentSnippet = clean.take(64)
         }
 
         @JavascriptInterface

@@ -37,6 +37,7 @@ import com.example.ebookreader.data.BookRepository
 import com.example.ebookreader.data.ReaderPrefsStore
 import com.example.ebookreader.model.BookItem
 import com.example.ebookreader.model.ReaderPrefs
+import com.example.ebookreader.reader.ReaderChromeHelper
 import java.io.File
 import kotlin.math.abs
 
@@ -385,20 +386,10 @@ class PdfReaderActivity : AppCompatActivity() {
         return super.dispatchKeyEvent(event)
     }
 
-    private fun effectiveBrightness(): Float {
-        val attr = window.attributes.screenBrightness
-        return when {
-            attr in 0.01f..1.0f -> attr
-            prefs.brightness in 0.01f..1.0f -> prefs.brightness
-            else -> 0.5f
-        }
-    }
+    private fun effectiveBrightness(): Float = ReaderChromeHelper.effectiveBrightness(this, prefs)
 
     private fun applyBrightness(value: Float, save: Boolean) {
-        val safe = value.coerceIn(0.01f, 1.0f)
-        val lp = window.attributes
-        lp.screenBrightness = safe
-        window.attributes = lp
+        val safe = ReaderChromeHelper.applyBrightness(this, value)
         if (save) {
             prefs = prefs.copy(brightness = safe)
             prefsStore.save(prefs)
@@ -413,40 +404,9 @@ class PdfReaderActivity : AppCompatActivity() {
         brightnessHud.visibility = View.VISIBLE
     }
 
-    private fun applyWindowPrefs() {
-        if (prefs.keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        requestedOrientation = if (prefs.lockOrientation) {
-            ActivityInfo.SCREEN_ORIENTATION_LOCKED
-        } else {
-            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        }
-        val lp = window.attributes
-        lp.screenBrightness = if (prefs.brightness in 0.01f..1.0f) prefs.brightness else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-        window.attributes = lp
-        applySystemBarsVisibility(show = overlayVisible)
-    }
+    private fun applyWindowPrefs() = ReaderChromeHelper.applyWindowPrefs(this, prefs, overlayVisible)
 
-    private fun applySystemBarsVisibility(show: Boolean) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.insetsController?.let { ctrl ->
-                ctrl.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                if (show) {
-                    ctrl.show(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
-                } else {
-                    ctrl.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
-                }
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = if (show) {
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-            } else {
-                View.SYSTEM_UI_FLAG_FULLSCREEN or
-                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-            }
-        }
-    }
+    private fun applySystemBarsVisibility(show: Boolean) = ReaderChromeHelper.applySystemBarsVisibility(this, show)
 
     private fun saveProgress() {
         val item = bookItem ?: return
