@@ -38,6 +38,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var bookAdapter: BookAdapter
     private lateinit var shelfAdapter: ShelfAdapter
 
+    private lateinit var btnSync: ImageButton
     private lateinit var btnViewToggle: ImageButton
     private lateinit var btnSearch: ImageButton
     private lateinit var btnSort: ImageButton
@@ -109,6 +110,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun bindViews() {
+        btnSync = findViewById(R.id.btnSync)
         btnViewToggle = findViewById(R.id.btnViewToggle)
         btnSearch = findViewById(R.id.btnSearch)
         btnSort = findViewById(R.id.btnSort)
@@ -181,6 +183,10 @@ class MainActivity : AppCompatActivity() {
             } else {
                 importLauncher.launch(arrayOf("*/*"))
             }
+        }
+
+        btnSync.setOnClickListener {
+            startActivity(Intent(this, SyncActivity::class.java))
         }
 
         btnViewToggle.setOnClickListener {
