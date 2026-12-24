@@ -125,6 +125,16 @@ object ReaderHtmlBuilder {
                 border-radius: 3px;
                 padding: 0 2px;
             }
+            #__bottom_mask {
+                position: fixed;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                height: 0;
+                background-color: ${t.bgHex} !important;
+                pointer-events: none;
+                z-index: 9999;
+            }
         </style>
         """.trimIndent()
 
@@ -283,6 +293,7 @@ object ReaderHtmlBuilder {
                     }
                 }
                 setTimeout(reportProgress, 200);
+                setTimeout(updateBottomMask, 220);
             };
 
             // Readium/foliate-js fix: guard against horizontal scroll drift on WebView
@@ -433,17 +444,15 @@ object ReaderHtmlBuilder {
                 clearTtsHighlight();
             };
 
-            function getSmartNextScrollY() {
+            function findClippedBottomLineTop() {
                 var vh = window.innerHeight || 640;
-                // Find the first text line that is clipped at the bottom edge of the viewport
                 var blocks = document.querySelectorAll('p,h1,h2,h3,h4,li,blockquote,div');
                 var bestTop = -1;
                 for (var i = 0; i < blocks.length; i++) {
                     var el = blocks[i];
-                    if (el.id === '__ebook_wrap') continue;
+                    if (el.id === '__ebook_wrap' || el.id === '__bottom_mask') continue;
                     var r = el.getBoundingClientRect();
                     if (r.top < vh && r.bottom > vh) {
-                        // Use Range over client rects to snap exactly to the clipped line top!
                         try {
                             var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null, false);
                             var tn;
@@ -454,7 +463,7 @@ object ReaderHtmlBuilder {
                                 var rects = range.getClientRects();
                                 for (var k = 0; k < rects.length; k++) {
                                     var lr = rects[k];
-                                    if (lr.height > 4 && lr.bottom > vh - 2 && lr.top > vh * 0.4) {
+                                    if (lr.height > 4 && lr.bottom > vh - 1 && lr.top < vh && lr.top > vh * 0.4) {
                                         if (bestTop < 0 || lr.top < bestTop) {
                                             bestTop = lr.top;
                                         }
@@ -464,8 +473,30 @@ object ReaderHtmlBuilder {
                         } catch (e) {}
                     }
                 }
-                if (bestTop > 0) {
-                    return Math.max(1, Math.floor(bestTop) - 4);
+                return bestTop;
+            }
+
+            function updateBottomMask() {
+                if (paged) return;
+                var mask = document.getElementById('__bottom_mask');
+                if (!mask) {
+                    mask = document.createElement('div');
+                    mask.id = '__bottom_mask';
+                    document.body.appendChild(mask);
+                }
+                var vh = window.innerHeight || 640;
+                var clippedTop = findClippedBottomLineTop();
+                if (clippedTop > 0 && clippedTop < vh) {
+                    mask.style.height = Math.ceil(vh - clippedTop + 1) + 'px';
+                } else {
+                    mask.style.height = '0px';
+                }
+            }
+
+            function getSmartNextScrollY() {
+                var clippedTop = findClippedBottomLineTop();
+                if (clippedTop > 0) {
+                    return Math.max(1, Math.floor(clippedTop) - 4);
                 }
                 return getVerticalStep();
             }
@@ -481,6 +512,7 @@ object ReaderHtmlBuilder {
                     var maxScroll = document.documentElement.scrollHeight - window.innerHeight;
                     if (window.scrollY >= maxScroll - 8) return true;
                     window.scrollBy(0, getSmartNextScrollY());
+                    setTimeout(updateBottomMask, 60);
                     reportProgress();
                     return false;
                 }
@@ -496,6 +528,7 @@ object ReaderHtmlBuilder {
                 } else {
                     if (window.scrollY <= 8) return true;
                     window.scrollBy(0, -getVerticalStep());
+                    setTimeout(updateBottomMask, 60);
                     reportProgress();
                     return false;
                 }
@@ -513,7 +546,10 @@ object ReaderHtmlBuilder {
                 if (window.scrollX !== 0) window.scrollTo(0, window.scrollY);
                 if (paged) return;
                 clearTimeout(scrollTimer);
-                scrollTimer = setTimeout(reportProgress, 180);
+                scrollTimer = setTimeout(function() {
+                    updateBottomMask();
+                    reportProgress();
+                }, 90);
             });
         })();
         </script>
