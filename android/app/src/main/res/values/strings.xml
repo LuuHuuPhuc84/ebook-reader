@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">eBoox Lite</string>
+    <string name="search_hint">Tìm theo tên sách hoặc tác giả…</string>
+    <string name="import_book">Thêm sách (EPUB, MOBI, PRC)</string>
+    <string name="empty_title">Chưa có sách nào</string>
+    <string name="empty_desc">Nhấn nút + bên dưới để thêm file .epub, .mobi hoặc .prc từ máy của bạn.</string>
+    <string name="tab_books">Sách</string>
+    <string name="tab_shelves">Kệ sách</string>
+    <string name="recently_read">ĐỌC GẦN ĐÂY</string>
+    <string name="continue_reading">TIẾP TỤC ›</string>
+</resources>

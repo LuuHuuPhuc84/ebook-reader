@@ -1,0 +1,20 @@
+<resources>
+    <color name="brand_primary">#FF3B5C</color>
+    <color name="brand_primary_dark">#E02849</color>
+    <color name="brand_accent">#FF6B6B</color>
+    <color name="brand_soft">#FFF0F3</color>
+
+    <color name="bg_light">#F6F7FB</color>
+    <color name="surface_light">#FFFFFF</color>
+    <color name="text_primary">#1F2329</color>
+    <color name="text_secondary">#6B7280</color>
+    <color name="divider">#E5E7EB</color>
+
+    <color name="badge_epub">#2563EB</color>
+    <color name="badge_mobi">#7C3AED</color>
+    <color name="badge_prc">#D97706</color>
+
+    <color name="reader_overlay">#E61F2329</color>
+    <color name="white">#FFFFFF</color>
+    <color name="black">#000000</color>
+</resources>

@@ -1,0 +1,1037 @@
+package com.example.ebookreader
+
+import android.annotation.SuppressLint
+import android.app.AlertDialog
+import android.graphics.Color
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
+import android.view.LayoutInflater
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.WindowInsetsController
+import android.view.WindowManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.ProgressBar
+import android.widget.SeekBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SwitchCompat
+import com.example.ebookreader.data.BookRepository
+import com.example.ebookreader.data.ReaderPrefsStore
+import com.example.ebookreader.model.BookDocument
+import com.example.ebookreader.model.BookItem
+import com.example.ebookreader.model.BookmarkItem
+import com.example.ebookreader.model.ReaderFont
+import com.example.ebookreader.model.ReaderPrefs
+import com.example.ebookreader.model.ReaderTheme
+import com.example.ebookreader.parser.BookOpener
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.tabs.TabLayout
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.Executors
+import kotlin.math.abs
+
+class ReaderActivity : AppCompatActivity() {
+
+    companion object {
+        const val EXTRA_BOOK_ID = "extra_book_id"
+        private const val VIRTUAL_HOST = "book.local"
+    }
+
+    private lateinit var repo: BookRepository
+    private lateinit var prefsStore: ReaderPrefsStore
+    private lateinit var prefs: ReaderPrefs
+
+    private var bookItem: BookItem? = null
+    private var document: BookDocument? = null
+    private var bookmarks: MutableList<BookmarkItem> = mutableListOf()
+
+    private var currentChapter = 0
+    private var currentFraction = 0f
+    private var pendingScrollFraction = 0f
+    private var pendingHighlight: String? = null
+    private var overlayVisible = false
+
+    private lateinit var readerRoot: FrameLayout
+    private lateinit var webView: WebView
+    private lateinit var readerFooter: LinearLayout
+    private lateinit var tvFooterChapter: TextView
+    private lateinit var tvFooterProgress: TextView
+    private lateinit var tvFooterTime: TextView
+    private lateinit var readerLoading: ProgressBar
+    private lateinit var brightnessHud: LinearLayout
+    private lateinit var tvBrightnessText: TextView
+    private lateinit var pbBrightness: ProgressBar
+    private lateinit var topBar: LinearLayout
+    private lateinit var bottomBar: LinearLayout
+    private lateinit var btnBack: ImageButton
+    private lateinit var tvBookTitle: TextView
+    private lateinit var btnSearchBook: ImageButton
+    private lateinit var btnBookmark: ImageButton
+    private lateinit var btnToc: ImageButton
+    private lateinit var btnPrevChapter: ImageButton
+    private lateinit var btnNextChapter: ImageButton
+    private lateinit var seekChapter: SeekBar
+    private lateinit var tvBottomInfo: TextView
+    private lateinit var btnSettings: TextView
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val executor = Executors.newSingleThreadExecutor()
+    private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+
+    // Touch / Brightness gesture state
+    private var touchSlop = 16
+    private var downX = 0f
+    private var downY = 0f
+    private var downTime = 0L
+    private var lastY = 0f
+    private var startBrightness = 0.5f
+    private var isAdjustingBrightness = false
+    private var longPressArmed = false
+    private var movedTooFar = false
+    private val hideBrightnessHudRunnable = Runnable { brightnessHud.visibility = View.GONE }
+    private val longPressBrightnessRunnable = Runnable {
+        if (!movedTooFar) {
+            longPressArmed = true
+            isAdjustingBrightness = true
+            startBrightness = effectiveBrightness()
+            webView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            showBrightnessHud(startBrightness)
+        }
+    }
+
+    private val clockRunnable = object : Runnable {
+        override fun run() {
+            tvFooterTime.text = timeFormat.format(Date())
+            mainHandler.postDelayed(this, 30_000L)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_reader)
+
+        repo = BookRepository(this)
+        prefsStore = ReaderPrefsStore(this)
+        prefs = prefsStore.load()
+        touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+
+        val bookId = intent.getStringExtra(EXTRA_BOOK_ID)
+        val item = bookId?.let { repo.getBookById(it) }
+        if (item == null || !File(item.filePath).exists()) {
+            Toast.makeText(this, "Không tìm thấy file sách.", Toast.LENGTH_SHORT).show()
+            finish()
+            return
+        }
+        bookItem = item
+        currentChapter = item.currentChapter
+        currentFraction = item.scrollFraction
+        pendingScrollFraction = item.scrollFraction
+        bookmarks = repo.loadBookmarks(item.id)
+
+        bindViews()
+        setupWebView()
+        setupControls()
+        applyWindowPrefs()
+        applyThemeChrome()
+        openBookAsync(item)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        mainHandler.post(clockRunnable)
+    }
+
+    override fun onPause() {
+        mainHandler.removeCallbacks(clockRunnable)
+        mainHandler.removeCallbacks(longPressBrightnessRunnable)
+        saveProgress()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null)
+        document?.close()
+        executor.shutdownNow()
+        webView.destroy()
+        super.onDestroy()
+    }
+
+    private fun bindViews() {
+        readerRoot = findViewById(R.id.readerRoot)
+        webView = findViewById(R.id.webView)
+        readerFooter = findViewById(R.id.readerFooter)
+        tvFooterChapter = findViewById(R.id.tvFooterChapter)
+        tvFooterProgress = findViewById(R.id.tvFooterProgress)
+        tvFooterTime = findViewById(R.id.tvFooterTime)
+        readerLoading = findViewById(R.id.readerLoading)
+        brightnessHud = findViewById(R.id.brightnessHud)
+        tvBrightnessText = findViewById(R.id.tvBrightnessText)
+        pbBrightness = findViewById(R.id.pbBrightness)
+        topBar = findViewById(R.id.topBar)
+        bottomBar = findViewById(R.id.bottomBar)
+        btnBack = findViewById(R.id.btnBack)
+        tvBookTitle = findViewById(R.id.tvBookTitle)
+        btnSearchBook = findViewById(R.id.btnSearchBook)
+        btnBookmark = findViewById(R.id.btnBookmark)
+        btnToc = findViewById(R.id.btnToc)
+        btnPrevChapter = findViewById(R.id.btnPrevChapter)
+        btnNextChapter = findViewById(R.id.btnNextChapter)
+        seekChapter = findViewById(R.id.seekChapter)
+        tvBottomInfo = findViewById(R.id.tvBottomInfo)
+        btnSettings = findViewById(R.id.btnSettings)
+
+        tvBookTitle.text = bookItem?.title.orEmpty()
+    }
+
+    @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
+    private fun setupWebView() {
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = false
+            allowFileAccess = false
+            allowContentAccess = false
+            builtInZoomControls = false
+            displayZoomControls = false
+            loadWithOverviewMode = false
+            useWideViewPort = false
+            textZoom = 100
+        }
+        webView.setBackgroundColor(Color.parseColor(prefs.theme.bgHex))
+        webView.addJavascriptInterface(ReaderJsBridge(), "AndroidReader")
+
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                val uri = request?.url ?: return null
+                if (!uri.host.equals(VIRTUAL_HOST, ignoreCase = true)) return null
+                val doc = document ?: return null
+                val path = uri.encodedPath?.trimStart('/').orEmpty()
+
+                if (path == doc.getChapterPath(currentChapter) || path.equals(doc.getChapterPath(currentChapter), true)) {
+                    val res = doc.getChapterResource(currentChapter) ?: return null
+                    val injected = injectReaderStyles(String(res.bytes, Charsets.UTF_8))
+                    return WebResourceResponse("text/html", "UTF-8", ByteArrayInputStream(injected.toByteArray(Charsets.UTF_8)))
+                }
+
+                val res = doc.getResource(path) ?: return null
+                val encoding = if (res.mimeType.startsWith("text/") || res.mimeType.contains("xml")) "UTF-8" else null
+                return WebResourceResponse(res.mimeType, encoding, ByteArrayInputStream(res.bytes))
+            }
+
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val url = request?.url?.toString() ?: return false
+                return !url.startsWith("https://$VIRTUAL_HOST/")
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                readerLoading.visibility = View.GONE
+                val frag = pendingScrollFraction
+                pendingScrollFraction = 0f
+                val highlight = pendingHighlight
+                pendingHighlight = null
+
+                val js = buildString {
+                    append("if (window.__readerInit) window.__readerInit(")
+                    append(if (prefs.pagedMode) "true" else "false")
+                    append(", ")
+                    append(frag)
+                    append(");")
+                    if (!highlight.isNullOrBlank()) {
+                        val esc = highlight.replace("\\", "\\\\").replace("'", "\\'")
+                        append(" if (window.__readerHighlight) window.__readerHighlight('$esc');")
+                    }
+                }
+                webView.evaluateJavascript(js, null)
+                updateBookmarkIcon()
+                updateFooter()
+            }
+        }
+
+        // Combined gesture handler:
+        //  1. Left edge swipe UP/DOWN -> adjust brightness immediately
+        //  2. Hold (~220ms) + swipe UP/DOWN anywhere -> adjust brightness
+        //  3. In Paged mode, vertical swipe anywhere -> adjust brightness; horizontal swipe -> turn page
+        //  4. Tap center -> toggle overlay toolbars; tap left/right -> turn page
+        webView.setOnTouchListener { _, ev -> handleReaderTouch(ev) }
+    }
+
+    private fun handleReaderTouch(ev: MotionEvent): Boolean {
+        val width = webView.width.coerceAtLeast(1)
+        val height = webView.height.coerceAtLeast(1)
+
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = ev.x
+                downY = ev.y
+                lastY = ev.y
+                downTime = ev.eventTime
+                movedTooFar = false
+                longPressArmed = false
+                isAdjustingBrightness = false
+                startBrightness = effectiveBrightness()
+                mainHandler.removeCallbacks(longPressBrightnessRunnable)
+                // Hold + swipe up/down anywhere activates brightness adjustment
+                mainHandler.postDelayed(longPressBrightnessRunnable, 220L)
+                return false
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                val dx = ev.x - downX
+                val dy = ev.y - downY
+                if (abs(dx) > touchSlop || abs(dy) > touchSlop) {
+                    movedTooFar = true
+                    if (!longPressArmed) {
+                        mainHandler.removeCallbacks(longPressBrightnessRunnable)
+                    }
+                }
+
+                val startedOnLeftEdge = downX < width * 0.24f
+                val isVerticalSwipe = abs(dy) > touchSlop && abs(dy) > abs(dx) * 1.15f
+
+                // Activate immediate brightness gesture if on left edge OR in paged mode
+                if (!isAdjustingBrightness && isVerticalSwipe && (startedOnLeftEdge || prefs.pagedMode)) {
+                    isAdjustingBrightness = true
+                    startBrightness = effectiveBrightness()
+                    downY = ev.y
+                }
+
+                if (isAdjustingBrightness) {
+                    val totalDy = downY - ev.y // positive when swiping UP (brighter), negative when swiping DOWN (dimmer)
+                    val delta = totalDy / (height * 0.65f)
+                    val next = (startBrightness + delta).coerceIn(0.01f, 1.0f)
+                    applyBrightness(next, save = false)
+                    showBrightnessHud(next)
+                    lastY = ev.y
+                    return true // consume event so WebView doesn't scroll while adjusting brightness
+                }
+                return false
+            }
+
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                mainHandler.removeCallbacks(longPressBrightnessRunnable)
+                if (isAdjustingBrightness) {
+                    isAdjustingBrightness = false
+                    longPressArmed = false
+                    val currentB = effectiveBrightness()
+                    applyBrightness(currentB, save = true)
+                    scheduleHideBrightnessHud()
+                    return true
+                }
+
+                val dx = ev.x - downX
+                val dy = ev.y - downY
+                val elapsed = ev.eventTime - downTime
+
+                // Horizontal swipe in paged mode -> turn page
+                if (ev.actionMasked == MotionEvent.ACTION_UP && prefs.pagedMode &&
+                    abs(dx) > width * 0.14f && abs(dx) > abs(dy) * 1.4f
+                ) {
+                    if (dx < 0) turnPageNext() else turnPagePrev()
+                    return true
+                }
+
+                // Clean tap
+                if (ev.actionMasked == MotionEvent.ACTION_UP && elapsed < 320 && !movedTooFar) {
+                    val rx = ev.x / width
+                    when {
+                        rx < 0.28f -> turnPagePrev()
+                        rx > 0.72f -> turnPageNext()
+                        else -> toggleOverlay()
+                    }
+                    return true
+                }
+                return false
+            }
+        }
+        return false
+    }
+
+    private fun setupControls() {
+        btnBack.setOnClickListener {
+            saveProgress()
+            finish()
+        }
+        btnSearchBook.setOnClickListener { showSearchDialog() }
+        btnBookmark.setOnClickListener { toggleBookmark() }
+        btnToc.setOnClickListener { showTocAndBookmarksSheet() }
+        btnSettings.setOnClickListener { showSettingsSheet() }
+
+        btnPrevChapter.setOnClickListener {
+            if (currentChapter > 0) loadChapter(currentChapter - 1, 0f)
+        }
+        btnNextChapter.setOnClickListener {
+            val count = document?.chapterCount ?: 1
+            if (currentChapter < count - 1) loadChapter(currentChapter + 1, 0f)
+        }
+
+        seekChapter.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) {
+                    val count = (document?.chapterCount ?: 1).coerceAtLeast(1)
+                    tvBottomInfo.text = "Chương ${progress + 1} / $count"
+                }
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {
+                val target = sb?.progress ?: return
+                loadChapter(target, 0f)
+            }
+        })
+    }
+
+    private fun openBookAsync(item: BookItem) {
+        readerLoading.visibility = View.VISIBLE
+        executor.execute {
+            try {
+                val doc = BookOpener.open(File(item.filePath), item.format, item.title)
+                runOnUiThread {
+                    document = doc
+                    currentChapter = currentChapter.coerceIn(0, (doc.chapterCount - 1).coerceAtLeast(0))
+                    seekChapter.max = (doc.chapterCount - 1).coerceAtLeast(0)
+                    seekChapter.progress = currentChapter
+                    loadChapter(currentChapter, pendingScrollFraction)
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    readerLoading.visibility = View.GONE
+                    Toast.makeText(this, "Không mở được sách: ${e.message}", Toast.LENGTH_LONG).show()
+                    finish()
+                }
+            }
+        }
+    }
+
+    private fun loadChapter(index: Int, startFraction: Float, highlight: String? = null) {
+        val doc = document ?: return
+        val safe = index.coerceIn(0, (doc.chapterCount - 1).coerceAtLeast(0))
+        currentChapter = safe
+        currentFraction = startFraction.coerceIn(0f, 1f)
+        pendingScrollFraction = currentFraction
+        pendingHighlight = highlight
+        seekChapter.progress = safe
+        readerLoading.visibility = View.VISIBLE
+        val path = doc.getChapterPath(safe)
+        webView.loadUrl("https://$VIRTUAL_HOST/$path")
+        updateFooter()
+        updateBookmarkIcon()
+        saveProgress()
+    }
+
+    private fun turnPageNext() {
+        webView.evaluateJavascript("window.__readerNextPage ? window.__readerNextPage() : true") { result ->
+            if (result == "true") {
+                val count = document?.chapterCount ?: 1
+                if (currentChapter < count - 1) {
+                    loadChapter(currentChapter + 1, 0f)
+                } else {
+                    Toast.makeText(this, "Bạn đã đến cuối sách", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun turnPagePrev() {
+        webView.evaluateJavascript("window.__readerPrevPage ? window.__readerPrevPage() : true") { result ->
+            if (result == "true") {
+                if (currentChapter > 0) {
+                    loadChapter(currentChapter - 1, 0.99f)
+                }
+            }
+        }
+    }
+
+    private fun toggleOverlay() {
+        overlayVisible = !overlayVisible
+        val vis = if (overlayVisible) View.VISIBLE else View.GONE
+        topBar.visibility = vis
+        bottomBar.visibility = vis
+    }
+
+    private fun effectiveBrightness(): Float {
+        val attr = window.attributes.screenBrightness
+        return when {
+            attr in 0.01f..1.0f -> attr
+            prefs.brightness in 0.01f..1.0f -> prefs.brightness
+            else -> 0.5f
+        }
+    }
+
+    private fun applyBrightness(value: Float, save: Boolean) {
+        val safe = value.coerceIn(0.01f, 1.0f)
+        val lp = window.attributes
+        lp.screenBrightness = safe
+        window.attributes = lp
+        if (save) {
+            prefs = prefs.copy(brightness = safe)
+            prefsStore.save(prefs)
+        }
+    }
+
+    private fun showBrightnessHud(value: Float) {
+        mainHandler.removeCallbacks(hideBrightnessHudRunnable)
+        val pct = (value * 100).toInt().coerceIn(1, 100)
+        tvBrightnessText.text = "☀ $pct%"
+        pbBrightness.progress = pct
+        brightnessHud.visibility = View.VISIBLE
+    }
+
+    private fun scheduleHideBrightnessHud() {
+        mainHandler.removeCallbacks(hideBrightnessHudRunnable)
+        mainHandler.postDelayed(hideBrightnessHudRunnable, 900L)
+    }
+
+    private fun applyWindowPrefs() {
+        if (prefs.keepScreenOn) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        val lp = window.attributes
+        lp.screenBrightness = if (prefs.brightness in 0.01f..1.0f) prefs.brightness else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        window.attributes = lp
+    }
+
+    private fun applyThemeChrome() {
+        val bg = Color.parseColor(prefs.theme.bgHex)
+        val sub = if (prefs.theme.isDark) Color.parseColor("#8A93A2") else Color.parseColor("#6B7280")
+        readerRoot.setBackgroundColor(bg)
+        readerFooter.setBackgroundColor(bg)
+        webView.setBackgroundColor(bg)
+        tvFooterChapter.setTextColor(sub)
+        tvFooterProgress.setTextColor(sub)
+        tvFooterTime.setTextColor(sub)
+
+        window.statusBarColor = bg
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.insetsController?.setSystemBarsAppearance(
+                if (prefs.theme.isDark) 0 else WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
+                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+            )
+        }
+    }
+
+    private fun updateFooter() {
+        val count = (document?.chapterCount ?: 1).coerceAtLeast(1)
+        val overall = (((currentChapter + currentFraction) / count.toFloat()) * 100f).toInt().coerceIn(0, 100)
+        val tocTitle = document?.toc?.lastOrNull { it.chapterIndex <= currentChapter }?.title
+            ?: "Chương ${currentChapter + 1}"
+        tvFooterChapter.text = tocTitle
+        tvFooterProgress.text = "$overall%"
+        tvBottomInfo.text = "Chương ${currentChapter + 1}/$count · $overall%"
+    }
+
+    private fun saveProgress() {
+        val item = bookItem ?: return
+        val doc = document ?: return
+        repo.updateProgress(item.id, currentChapter, currentFraction, doc.chapterCount)
+    }
+
+    private fun toggleBookmark() {
+        val item = bookItem ?: return
+        val existing = bookmarks.firstOrNull {
+            it.chapterIndex == currentChapter && abs(it.scrollFraction - currentFraction) < 0.06f
+        }
+        if (existing != null) {
+            bookmarks.remove(existing)
+            Toast.makeText(this, "Đã bỏ đánh dấu trang", Toast.LENGTH_SHORT).show()
+        } else {
+            val pct = (currentFraction * 100).toInt()
+            val tocTitle = document?.toc?.lastOrNull { it.chapterIndex <= currentChapter }?.title
+                ?: "Chương ${currentChapter + 1}"
+            bookmarks.add(
+                0,
+                BookmarkItem(
+                    id = UUID.randomUUID().toString(),
+                    chapterIndex = currentChapter,
+                    scrollFraction = currentFraction,
+                    label = "$tocTitle ($pct%)"
+                )
+            )
+            Toast.makeText(this, "Đã đánh dấu trang", Toast.LENGTH_SHORT).show()
+        }
+        repo.saveBookmarks(item.id, bookmarks)
+        updateBookmarkIcon()
+    }
+
+    private fun updateBookmarkIcon() {
+        val isMarked = bookmarks.any {
+            it.chapterIndex == currentChapter && abs(it.scrollFraction - currentFraction) < 0.06f
+        }
+        btnBookmark.setImageResource(if (isMarked) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark_outline)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (prefs.volumeKeysTurnPage && event.action == KeyEvent.ACTION_DOWN) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                    turnPageNext()
+                    return true
+                }
+                KeyEvent.KEYCODE_VOLUME_UP -> {
+                    turnPagePrev()
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun showSettingsSheet() {
+        val dialog = BottomSheetDialog(this)
+        val view = LayoutInflater.from(this).inflate(R.layout.sheet_reader_settings, null)
+        dialog.setContentView(view)
+
+        val tvBrightnessLabel = view.findViewById<TextView>(R.id.tvBrightnessLabel)
+        val seekBrightness = view.findViewById<SeekBar>(R.id.seekBrightness)
+        val btnThemeLight = view.findViewById<Button>(R.id.btnThemeLight)
+        val btnThemeSepia = view.findViewById<Button>(R.id.btnThemeSepia)
+        val btnThemeGray = view.findViewById<Button>(R.id.btnThemeGray)
+        val btnThemeDark = view.findViewById<Button>(R.id.btnThemeDark)
+        val btnFontSerif = view.findViewById<Button>(R.id.btnFontSerif)
+        val btnFontSans = view.findViewById<Button>(R.id.btnFontSans)
+        val btnFontMono = view.findViewById<Button>(R.id.btnFontMono)
+        val tvFontSizeLabel = view.findViewById<TextView>(R.id.tvFontSizeLabel)
+        val seekFontSize = view.findViewById<SeekBar>(R.id.seekFontSize)
+        val tvLineHeightLabel = view.findViewById<TextView>(R.id.tvLineHeightLabel)
+        val seekLineHeight = view.findViewById<SeekBar>(R.id.seekLineHeight)
+        val tvMarginLabel = view.findViewById<TextView>(R.id.tvMarginLabel)
+        val seekMargin = view.findViewById<SeekBar>(R.id.seekMargin)
+        val swJustify = view.findViewById<SwitchCompat>(R.id.swJustify)
+        val swPagedMode = view.findViewById<SwitchCompat>(R.id.swPagedMode)
+        val swKeepScreenOn = view.findViewById<SwitchCompat>(R.id.swKeepScreenOn)
+        val swVolumeKeys = view.findViewById<SwitchCompat>(R.id.swVolumeKeys)
+
+        val initB = (effectiveBrightness() * 100).toInt().coerceIn(1, 100)
+        seekBrightness.progress = initB
+        tvBrightnessLabel.text = "Độ sáng: $initB%"
+        seekBrightness.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                if (fromUser) {
+                    val v = p.coerceAtLeast(1) / 100f
+                    tvBrightnessLabel.text = "Độ sáng: ${p.coerceAtLeast(1)}%"
+                    applyBrightness(v, save = false)
+                }
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {
+                val p = (sb?.progress ?: initB).coerceAtLeast(1)
+                applyBrightness(p / 100f, save = true)
+            }
+        })
+
+        fun updateAndReload(newPrefs: ReaderPrefs) {
+            prefs = newPrefs
+            prefsStore.save(prefs)
+            applyWindowPrefs()
+            applyThemeChrome()
+            loadChapter(currentChapter, currentFraction)
+        }
+
+        btnThemeLight.setOnClickListener { updateAndReload(prefs.copy(theme = ReaderTheme.LIGHT)) }
+        btnThemeSepia.setOnClickListener { updateAndReload(prefs.copy(theme = ReaderTheme.SEPIA)) }
+        btnThemeGray.setOnClickListener { updateAndReload(prefs.copy(theme = ReaderTheme.GRAY)) }
+        btnThemeDark.setOnClickListener { updateAndReload(prefs.copy(theme = ReaderTheme.DARK)) }
+
+        btnFontSerif.setOnClickListener { updateAndReload(prefs.copy(font = ReaderFont.SERIF)) }
+        btnFontSans.setOnClickListener { updateAndReload(prefs.copy(font = ReaderFont.SANS)) }
+        btnFontMono.setOnClickListener { updateAndReload(prefs.copy(font = ReaderFont.MONO)) }
+
+        tvFontSizeLabel.text = "Cỡ chữ: ${prefs.fontSizeSp}px"
+        seekFontSize.progress = (prefs.fontSizeSp - 14).coerceIn(0, 18)
+        seekFontSize.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                if (fromUser) tvFontSizeLabel.text = "Cỡ chữ: ${14 + p}px"
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {
+                sb?.let { updateAndReload(prefs.copy(fontSizeSp = 14 + it.progress)) }
+            }
+        })
+
+        tvLineHeightLabel.text = String.format(Locale.US, "Giãn dòng: %.2f", prefs.lineHeight)
+        seekLineHeight.progress = (((prefs.lineHeight - 1.2f) / 0.1f).toInt()).coerceIn(0, 12)
+        seekLineHeight.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                if (fromUser) tvLineHeightLabel.text = String.format(Locale.US, "Giãn dòng: %.2f", 1.2f + p * 0.1f)
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {
+                sb?.let { updateAndReload(prefs.copy(lineHeight = 1.2f + it.progress * 0.1f)) }
+            }
+        })
+
+        tvMarginLabel.text = "Lề trang: ${prefs.marginDp}px"
+        seekMargin.progress = (prefs.marginDp - 8).coerceIn(0, 34)
+        seekMargin.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                if (fromUser) tvMarginLabel.text = "Lề trang: ${8 + p}px"
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {
+                sb?.let { updateAndReload(prefs.copy(marginDp = 8 + it.progress)) }
+            }
+        })
+
+        swJustify.isChecked = prefs.justify
+        swJustify.setOnCheckedChangeListener { _, checked -> updateAndReload(prefs.copy(justify = checked)) }
+
+        swPagedMode.isChecked = prefs.pagedMode
+        swPagedMode.setOnCheckedChangeListener { _, checked -> updateAndReload(prefs.copy(pagedMode = checked)) }
+
+        swKeepScreenOn.isChecked = prefs.keepScreenOn
+        swKeepScreenOn.setOnCheckedChangeListener { _, checked ->
+            prefs = prefs.copy(keepScreenOn = checked)
+            prefsStore.save(prefs)
+            applyWindowPrefs()
+        }
+
+        swVolumeKeys.isChecked = prefs.volumeKeysTurnPage
+        swVolumeKeys.setOnCheckedChangeListener { _, checked ->
+            prefs = prefs.copy(volumeKeysTurnPage = checked)
+            prefsStore.save(prefs)
+        }
+
+        dialog.show()
+    }
+
+    private fun showTocAndBookmarksSheet() {
+        val doc = document ?: return
+        val dialog = BottomSheetDialog(this)
+        val view = LayoutInflater.from(this).inflate(R.layout.sheet_toc_bookmarks, null)
+        dialog.setContentView(view)
+
+        val tabLayout = view.findViewById<TabLayout>(R.id.tocTabLayout)
+        val lv = view.findViewById<ListView>(R.id.lvToc)
+        val empty = view.findViewById<TextView>(R.id.tvTocEmpty)
+
+        tabLayout.addTab(tabLayout.newTab().setText("Mục lục (${doc.toc.size})"))
+        tabLayout.addTab(tabLayout.newTab().setText("Đánh dấu (${bookmarks.size})"))
+
+        fun showTab(pos: Int) {
+            if (pos == 0) {
+                if (doc.toc.isEmpty()) {
+                    lv.visibility = View.GONE
+                    empty.visibility = View.VISIBLE
+                    empty.text = "Sách này không có mục lục."
+                } else {
+                    lv.visibility = View.VISIBLE
+                    empty.visibility = View.GONE
+                    val labels = doc.toc.map {
+                        val indent = "  ".repeat(it.depth.coerceAtMost(3))
+                        val mark = if (it.chapterIndex == currentChapter) "▸ " else ""
+                        "$indent$mark${it.title}"
+                    }
+                    lv.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
+                    lv.setOnItemClickListener { _, _, i, _ ->
+                        dialog.dismiss()
+                        loadChapter(doc.toc[i].chapterIndex, 0f)
+                    }
+                    lv.setOnItemLongClickListener(null)
+                }
+            } else {
+                if (bookmarks.isEmpty()) {
+                    lv.visibility = View.GONE
+                    empty.visibility = View.VISIBLE
+                    empty.text = "Chưa có trang đánh dấu nào."
+                } else {
+                    lv.visibility = View.VISIBLE
+                    empty.visibility = View.GONE
+                    val labels = bookmarks.map { "🔖 ${it.label}" }
+                    lv.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
+                    lv.setOnItemClickListener { _, _, i, _ ->
+                        val bm = bookmarks[i]
+                        dialog.dismiss()
+                        loadChapter(bm.chapterIndex, bm.scrollFraction)
+                    }
+                    lv.setOnItemLongClickListener { _, _, i, _ ->
+                        val bm = bookmarks[i]
+                        bookmarks.remove(bm)
+                        bookItem?.let { repo.saveBookmarks(it.id, bookmarks) }
+                        updateBookmarkIcon()
+                        showTab(1)
+                        true
+                    }
+                }
+            }
+        }
+
+        tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: TabLayout.Tab) = showTab(tab.position)
+            override fun onTabUnselected(tab: TabLayout.Tab) {}
+            override fun onTabReselected(tab: TabLayout.Tab) {}
+        })
+        showTab(0)
+        dialog.show()
+    }
+
+    private fun showSearchDialog() {
+        val doc = document ?: return
+        val input = EditText(this).apply {
+            hint = "Nhập từ khóa cần tìm trong sách…"
+            setPadding(48, 32, 48, 24)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Tìm trong sách")
+            .setView(input)
+            .setPositiveButton("Tìm") { _, _ ->
+                val q = input.text.toString().trim()
+                if (q.length < 2) {
+                    Toast.makeText(this, "Vui lòng nhập ít nhất 2 ký tự.", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                Toast.makeText(this, "Đang tìm \"$q\"…", Toast.LENGTH_SHORT).show()
+                executor.execute {
+                    val hits = mutableListOf<Pair<Int, String>>()
+                    val qLower = q.lowercase(Locale.ROOT)
+                    for (i in 0 until doc.chapterCount) {
+                        val plain = doc.getChapterPlainText(i)
+                        val idx = plain.lowercase(Locale.ROOT).indexOf(qLower)
+                        if (idx >= 0) {
+                            val start = (idx - 35).coerceAtLeast(0)
+                            val end = (idx + q.length + 55).coerceAtMost(plain.length)
+                            val snippet = plain.substring(start, end)
+                            hits.add(i to "Chương ${i + 1}: …$snippet…")
+                            if (hits.size >= 40) break
+                        }
+                    }
+                    runOnUiThread {
+                        if (hits.isEmpty()) {
+                            Toast.makeText(this, "Không tìm thấy \"$q\".", Toast.LENGTH_SHORT).show()
+                        } else {
+                            AlertDialog.Builder(this)
+                                .setTitle("Kết quả (${hits.size})")
+                                .setItems(hits.map { it.second }.toTypedArray()) { _, which ->
+                                    loadChapter(hits[which].first, 0f, highlight = q)
+                                }
+                                .setNegativeButton("Đóng", null)
+                                .show()
+                        }
+                    }
+                }
+            }
+            .setNegativeButton("Hủy", null)
+            .show()
+    }
+
+    private fun injectReaderStyles(rawHtml: String): String {
+        val t = prefs.theme
+        val align = if (prefs.justify) "justify" else "left"
+        val pagedCss = if (prefs.pagedMode) {
+            """
+            html, body {
+                height: 100vh !important;
+                overflow: hidden !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            #__ebook_wrap {
+                box-sizing: border-box;
+                height: 100vh;
+                padding: ${prefs.marginDp}px;
+                column-gap: ${prefs.marginDp * 2}px;
+                column-fill: auto;
+            }
+            """.trimIndent()
+        } else {
+            """
+            html, body {
+                margin: 0 !important;
+                padding: ${prefs.marginDp}px !important;
+                padding-bottom: 60px !important;
+            }
+            """.trimIndent()
+        }
+
+        val css = """
+        <style id="__reader_style">
+            html, body {
+                background-color: ${t.bgHex} !important;
+                color: ${t.textHex} !important;
+                font-family: ${prefs.font.cssFamily} !important;
+                font-size: ${prefs.fontSizeSp}px !important;
+                line-height: ${prefs.lineHeight} !important;
+                text-align: $align !important;
+                word-wrap: break-word !important;
+                -webkit-text-size-adjust: none !important;
+            }
+            $pagedCss
+            p, div, span, li {
+                color: ${t.textHex} !important;
+                background-color: transparent !important;
+                font-family: inherit !important;
+                line-height: inherit !important;
+            }
+            h1, h2, h3, h4 {
+                color: ${t.textHex} !important;
+                line-height: 1.35 !important;
+                margin-top: 1em !important;
+                margin-bottom: 0.5em !important;
+                text-align: left !important;
+            }
+            a { color: ${t.linkHex} !important; }
+            img, svg {
+                max-width: 100% !important;
+                height: auto !important;
+                display: block !important;
+                margin: 12px auto !important;
+            }
+            mark.__hl {
+                background-color: #FFD166 !important;
+                color: #1F2329 !important;
+                border-radius: 3px;
+                padding: 0 2px;
+            }
+        </style>
+        """.trimIndent()
+
+        val js = """
+        <script id="__reader_js">
+        (function() {
+            var paged = false;
+            var curPage = 0;
+            var totalPages = 1;
+            var pageWidth = window.innerWidth || 360;
+
+            function reportProgress() {
+                if (!window.AndroidReader) return;
+                var frac = 0;
+                if (paged) {
+                    frac = totalPages > 1 ? (curPage / (totalPages - 1)) : 0;
+                } else {
+                    var maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+                    frac = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+                }
+                window.AndroidReader.onProgress(frac);
+            }
+
+            window.__readerInit = function(isPaged, startFrac) {
+                paged = !!isPaged;
+                pageWidth = window.innerWidth || 360;
+                if (paged) {
+                    var wrap = document.getElementById('__ebook_wrap');
+                    if (wrap) {
+                        wrap.style.columnWidth = (pageWidth - ${prefs.marginDp * 2}) + 'px';
+                        wrap.style.width = '100%';
+                        var sw = wrap.scrollWidth;
+                        totalPages = Math.max(1, Math.round(sw / pageWidth));
+                        curPage = Math.min(totalPages - 1, Math.max(0, Math.round(startFrac * (totalPages - 1))));
+                        wrap.style.transform = 'translateX(' + (-curPage * pageWidth) + 'px)';
+                    }
+                } else {
+                    var maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+                    window.scrollTo(0, Math.round(startFrac * maxScroll));
+                }
+                setTimeout(reportProgress, 120);
+            };
+
+            window.__readerNextPage = function() {
+                if (paged) {
+                    if (curPage >= totalPages - 1) return true;
+                    curPage++;
+                    var wrap = document.getElementById('__ebook_wrap');
+                    if (wrap) wrap.style.transform = 'translateX(' + (-curPage * pageWidth) + 'px)';
+                    reportProgress();
+                    return false;
+                } else {
+                    var maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+                    if (window.scrollY >= maxScroll - 8) return true;
+                    window.scrollBy(0, Math.round(window.innerHeight * 0.88));
+                    reportProgress();
+                    return false;
+                }
+            };
+
+            window.__readerPrevPage = function() {
+                if (paged) {
+                    if (curPage <= 0) return true;
+                    curPage--;
+                    var wrap = document.getElementById('__ebook_wrap');
+                    if (wrap) wrap.style.transform = 'translateX(' + (-curPage * pageWidth) + 'px)';
+                    reportProgress();
+                    return false;
+                } else {
+                    if (window.scrollY <= 8) return true;
+                    window.scrollBy(0, -Math.round(window.innerHeight * 0.88));
+                    reportProgress();
+                    return false;
+                }
+            };
+
+            window.__readerHighlight = function(query) {
+                if (!query) return;
+                try {
+                    window.find(query, false, false, true);
+                } catch(e) {}
+            };
+
+            var scrollTimer = null;
+            window.addEventListener('scroll', function() {
+                if (paged) return;
+                clearTimeout(scrollTimer);
+                scrollTimer = setTimeout(reportProgress, 180);
+            });
+        })();
+        </script>
+        """.trimIndent()
+
+        var html = rawHtml
+        if (prefs.pagedMode) {
+            val bodyOpen = Regex("(?is)<body[^>]*>")
+            val bodyClose = Regex("(?is)</body>")
+            if (bodyOpen.containsMatchIn(html) && bodyClose.containsMatchIn(html)) {
+                html = bodyOpen.replaceFirst(html) { it.value + "<div id=\"__ebook_wrap\">" }
+                html = bodyClose.replaceFirst(html) { "</div>" + it.value }
+            } else {
+                html = "<div id=\"__ebook_wrap\">$html</div>"
+            }
+        }
+
+        val viewport = "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\"/>"
+        return when {
+            html.contains("</head>", ignoreCase = true) -> {
+                html.replaceFirst(Regex("(?i)</head>"), "$viewport\n$css\n</head>")
+                    .let {
+                        if (it.contains("</body>", ignoreCase = true)) {
+                            it.replaceFirst(Regex("(?i)</body>"), "$js\n</body>")
+                        } else it + js
+                    }
+            }
+            else -> "<!DOCTYPE html><html><head><meta charset=\"utf-8\"/>$viewport$css</head><body>$html$js</body></html>"
+        }
+    }
+
+    private inner class ReaderJsBridge {
+        @JavascriptInterface
+        fun onProgress(fraction: Double) {
+            val safe = fraction.toFloat().coerceIn(0f, 1f)
+            currentFraction = safe
+            runOnUiThread {
+                updateFooter()
+                updateBookmarkIcon()
+            }
+        }
+    }
+}
