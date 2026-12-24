@@ -1429,28 +1429,9 @@ class ReaderActivity : AppCompatActivity() {
                 setTimeout(reportProgress, 200);
             };
 
-            // --- Live DOM sentence-by-sentence TTS engine ---
-            var ttsBlocks = [];
-            var ttsBlockIdx = 0;
-            var ttsSentences = [];
-            var ttsSentIdx = 0;
-
-            function isLeafBlock(el) {
-                return !el.querySelector('p,h1,h2,h3,h4,li,blockquote,div');
-            }
-
-            function collectTtsBlocks() {
-                var raw = document.querySelectorAll('h1,h2,h3,h4,p,li,blockquote,div');
-                var list = [];
-                for (var i = 0; i < raw.length; i++) {
-                    var el = raw[i];
-                    if (el.id === '__ebook_wrap') continue;
-                    if (!isLeafBlock(el)) continue;
-                    var txt = (el.innerText || el.textContent || '').trim();
-                    if (txt.length > 0) list.push(el);
-                }
-                return list;
-            }
+            // --- Universal text-node TTS engine (reads EVERY word in ANY HTML structure!) ---
+            var ttsSpans = [];
+            var ttsSpanIdx = 0;
 
             function clearTtsHighlight() {
                 var prev = document.querySelectorAll('.__tts_active');
@@ -1467,17 +1448,29 @@ class ReaderActivity : AppCompatActivity() {
                 return out.length > 0 ? out : [text];
             }
 
-            // Wrap sentences in-place using TreeWalker so <br>, <b>, <i>, and layout NEVER shift!
-            function prepareBlock(block) {
-                if (block.getAttribute('data-tts-wrapped') === '1') {
-                    return block.querySelectorAll('span.__tts_sent');
+            function isSkippableParent(node) {
+                var p = node.parentNode;
+                while (p && p !== document.body) {
+                    var tag = (p.tagName || '').toUpperCase();
+                    if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'HEAD') return true;
+                    p = p.parentNode;
                 }
+                return false;
+            }
+
+            function ensureTtsSpans() {
+                var existing = document.querySelectorAll('span.__tts_sent');
+                if (existing.length > 0) return existing;
+
+                var root = document.getElementById('__ebook_wrap') || document.body;
                 var textNodes = [];
-                var walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, null, false);
+                var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null, false);
                 var n;
                 while ((n = walker.nextNode())) {
+                    if (isSkippableParent(n)) continue;
                     if ((n.nodeValue || '').trim().length > 0) textNodes.push(n);
                 }
+
                 for (var i = 0; i < textNodes.length; i++) {
                     var tn = textNodes[i];
                     var sents = splitSentences(tn.nodeValue || '');
@@ -1490,27 +1483,22 @@ class ReaderActivity : AppCompatActivity() {
                     }
                     if (tn.parentNode) tn.parentNode.replaceChild(frag, tn);
                 }
-                block.setAttribute('data-tts-wrapped', '1');
-                return block.querySelectorAll('span.__tts_sent');
+                return document.querySelectorAll('span.__tts_sent');
             }
 
             function focusAndSpeakCurrent() {
-                if (!ttsSentences || ttsSentIdx >= ttsSentences.length) {
-                    ttsBlockIdx++;
-                    if (ttsBlockIdx >= ttsBlocks.length) {
-                        clearTtsHighlight();
-                        if (window.AndroidReader) window.AndroidReader.onTtsChapterEnd();
-                        return;
-                    }
-                    ttsSentences = prepareBlock(ttsBlocks[ttsBlockIdx]);
-                    ttsSentIdx = 0;
-                    if (!ttsSentences || ttsSentences.length === 0) {
-                        focusAndSpeakCurrent();
-                        return;
-                    }
+                while (ttsSpanIdx < ttsSpans.length) {
+                    var candTxt = (ttsSpans[ttsSpanIdx].innerText || ttsSpans[ttsSpanIdx].textContent || '').trim();
+                    if (candTxt.length > 0) break;
+                    ttsSpanIdx++;
+                }
+                if (ttsSpanIdx >= ttsSpans.length) {
+                    clearTtsHighlight();
+                    if (window.AndroidReader) window.AndroidReader.onTtsChapterEnd();
+                    return;
                 }
                 clearTtsHighlight();
-                var span = ttsSentences[ttsSentIdx];
+                var span = ttsSpans[ttsSpanIdx];
                 span.classList.add('__tts_active');
                 if (paged) {
                     var wrap = document.getElementById('__ebook_wrap');
@@ -1532,80 +1520,42 @@ class ReaderActivity : AppCompatActivity() {
             }
 
             window.__ttsStart = function() {
-                ttsBlocks = collectTtsBlocks();
-                if (ttsBlocks.length === 0) {
+                ttsSpans = ensureTtsSpans();
+                if (!ttsSpans || ttsSpans.length === 0) {
                     if (window.AndroidReader) window.AndroidReader.onTtsChapterEnd();
                     return;
                 }
-                // Pick the FIRST leaf block visible in the current viewport/page!
-                var startBlockIdx = -1;
+                // Pick the FIRST sentence span currently visible in the user's viewport/page!
+                var startIdx = 0;
                 if (paged) {
                     var wrap = document.getElementById('__ebook_wrap');
-                    var wrapLeft = wrap ? wrap.getBoundingClientRect().left : 0;
-                    var minX = curPage * pageWidth;
-                    var maxX = minX + pageWidth;
-                    for (var i = 0; i < ttsBlocks.length; i++) {
-                        var pr = ttsBlocks[i].getBoundingClientRect();
-                        var relLeft = pr.left - wrapLeft;
-                        var relRight = pr.right - wrapLeft;
-                        if (relRight > minX + 8 && relLeft < maxX - 8) {
-                            startBlockIdx = i;
-                            break;
-                        }
-                    }
-                } else {
-                    for (var j = 0; j < ttsBlocks.length; j++) {
-                        var r = ttsBlocks[j].getBoundingClientRect();
-                        if (r.top >= -12 && r.top < window.innerHeight * 0.92 && r.bottom > 10) {
-                            startBlockIdx = j;
-                            break;
-                        }
-                    }
-                    if (startBlockIdx < 0) {
-                        for (var m = 0; m < ttsBlocks.length; m++) {
-                            var mr = ttsBlocks[m].getBoundingClientRect();
-                            if (mr.bottom > 40 && mr.top < window.innerHeight) {
-                                startBlockIdx = m;
-                                break;
-                            }
-                        }
-                    }
-                }
-                if (startBlockIdx < 0) startBlockIdx = 0;
-
-                ttsBlockIdx = startBlockIdx;
-                ttsSentences = prepareBlock(ttsBlocks[ttsBlockIdx]);
-
-                // Pick the FIRST sentence span actually visible inside this page/viewport!
-                ttsSentIdx = 0;
-                if (paged) {
-                    var wrap2 = document.getElementById('__ebook_wrap');
-                    var wl2 = wrap2 ? wrap2.getBoundingClientRect().left : 0;
+                    var wl = wrap ? wrap.getBoundingClientRect().left : 0;
                     var mn = curPage * pageWidth;
                     var mx = mn + pageWidth;
-                    for (var s = 0; s < ttsSentences.length; s++) {
-                        var sr = ttsSentences[s].getBoundingClientRect();
-                        var sl = sr.left - wl2;
-                        var srRight = sr.right - wl2;
-                        if (srRight > mn + 6 && sl < mx - 6 && sr.bottom > 10) {
-                            ttsSentIdx = s;
+                    for (var i = 0; i < ttsSpans.length; i++) {
+                        var r = ttsSpans[i].getBoundingClientRect();
+                        var rl = r.left - wl;
+                        var rr = r.right - wl;
+                        if (rr > mn + 6 && rl < mx - 6 && r.bottom > 10) {
+                            startIdx = i;
                             break;
                         }
                     }
                 } else {
-                    for (var s2 = 0; s2 < ttsSentences.length; s2++) {
-                        var sr2 = ttsSentences[s2].getBoundingClientRect();
-                        if (sr2.bottom > 18 && sr2.top < window.innerHeight) {
-                            ttsSentIdx = s2;
+                    for (var j = 0; j < ttsSpans.length; j++) {
+                        var sr = ttsSpans[j].getBoundingClientRect();
+                        if (sr.bottom > 18 && sr.top >= -4 && sr.top < window.innerHeight) {
+                            startIdx = j;
                             break;
                         }
                     }
                 }
+                ttsSpanIdx = startIdx;
                 focusAndSpeakCurrent();
             };
 
             window.__ttsNext = function() {
-                ttsSentIdx++;
+                ttsSpanIdx++;
                 focusAndSpeakCurrent();
             };
 
