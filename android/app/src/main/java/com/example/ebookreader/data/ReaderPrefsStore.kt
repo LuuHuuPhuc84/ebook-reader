@@ -10,7 +10,7 @@ class ReaderPrefsStore(context: Context) {
     private val prefs = context.getSharedPreferences("reader_prefs", Context.MODE_PRIVATE)
 
     fun load(): ReaderPrefs {
-        val legacyPaged = prefs.getBoolean("pagedMode", false)
+        val legacyPaged = prefs.getBoolean("pagedMode", true)
         val defaultMode = if (legacyPaged) ScrollMode.PAGED_HORIZONTAL else ScrollMode.VERTICAL
         val mode = ScrollMode.fromId(prefs.getString("scrollMode", defaultMode.id))
         return ReaderPrefs(

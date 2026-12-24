@@ -105,6 +105,8 @@ object ReaderHtmlBuilder {
                 line-height: 1.2 !important;
                 margin: 0.4em 0 0.15em 0 !important;
                 text-align: left !important;
+                break-after: avoid !important;
+                page-break-after: avoid !important;
             }
             body span.__tts_sent.__tts_active, .__tts_active {
                 background-color: ${if (t.isDark) "#6B5B1A" else "#FFE57F"} !important;
@@ -118,22 +120,14 @@ object ReaderHtmlBuilder {
                 height: auto !important;
                 display: block !important;
                 margin: 12px auto !important;
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
             }
             mark.__hl {
                 background-color: #FFD166 !important;
                 color: #1F2329 !important;
                 border-radius: 3px;
                 padding: 0 2px;
-            }
-            #__bottom_mask {
-                position: fixed !important;
-                left: 0 !important;
-                right: 0 !important;
-                bottom: 0 !important;
-                height: 0;
-                background-color: ${t.bgHex} !important;
-                pointer-events: none !important;
-                z-index: 2147483647 !important;
             }
         </style>
         """.trimIndent()
@@ -293,7 +287,6 @@ object ReaderHtmlBuilder {
                     }
                 }
                 setTimeout(reportProgress, 200);
-                setTimeout(updateBottomMask, 220);
             };
 
             // Readium/foliate-js fix: guard against horizontal scroll drift on WebView
@@ -444,70 +437,6 @@ object ReaderHtmlBuilder {
                 clearTtsHighlight();
             };
 
-            function findFirstOverflowLine() {
-                var vh = window.innerHeight || 640;
-                var cutoff = vh - 6; // single source of truth for both mask & scroll
-                var blocks = document.querySelectorAll('p,h1,h2,h3,h4,li,blockquote,div');
-                var bestTop = -1;
-                var bestBottom = -1;
-                for (var i = 0; i < blocks.length; i++) {
-                    var el = blocks[i];
-                    if (el.id === '__ebook_wrap' || el.id === '__bottom_mask') continue;
-                    var r = el.getBoundingClientRect();
-                    if (r.top < vh && r.bottom > cutoff) {
-                        try {
-                            var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null, false);
-                            var tn;
-                            while ((tn = walker.nextNode())) {
-                                if (!(tn.nodeValue || '').trim()) continue;
-                                var range = document.createRange();
-                                range.selectNodeContents(tn);
-                                var rects = range.getClientRects();
-                                for (var k = 0; k < rects.length; k++) {
-                                    var lr = rects[k];
-                                    if (lr.height > 4 && lr.bottom > cutoff && lr.top < vh && lr.top > vh * 0.4) {
-                                        if (bestTop < 0 || lr.top < bestTop) {
-                                            bestTop = lr.top;
-                                            bestBottom = lr.bottom;
-                                        }
-                                    }
-                                }
-                            }
-                        } catch (e) {}
-                    }
-                }
-                return { top: bestTop, bottom: bestBottom };
-            }
-
-            function updateBottomMask() {
-                if (paged) return;
-                var mask = document.getElementById('__bottom_mask');
-                if (!mask) {
-                    mask = document.createElement('div');
-                    mask.id = '__bottom_mask';
-                    mask.style.setProperty('background-color', '${t.bgHex}', 'important');
-                    document.body.appendChild(mask);
-                }
-                var vh = window.innerHeight || 640;
-                var ov = findFirstOverflowLine();
-                if (ov.top > 0 && ov.top < vh) {
-                    mask.style.height = Math.ceil(vh - ov.top + 4) + 'px';
-                } else {
-                    mask.style.height = '0px';
-                }
-            }
-
-            function getSmartNextScrollY() {
-                var vh = window.innerHeight || 640;
-                var ov = findFirstOverflowLine();
-                if (ov.top > 0 && ov.top < vh) {
-                    // Scroll strictly to the masked line's top -> zero repeat, zero lost text!
-                    return Math.max(1, Math.floor(ov.top));
-                }
-                // Paragraph gap landed right at bottom edge -> advance full viewport height (never repeat last line!)
-                return vh;
-            }
-
             window.__readerNextPage = function() {
                 if (paged) {
                     if (curPage >= totalPages - 1) return true;
@@ -518,9 +447,7 @@ object ReaderHtmlBuilder {
                 } else {
                     var maxScroll = document.documentElement.scrollHeight - window.innerHeight;
                     if (window.scrollY >= maxScroll - 8) return true;
-                    window.scrollBy(0, getSmartNextScrollY());
-                    updateBottomMask();
-                    setTimeout(updateBottomMask, 60);
+                    window.scrollBy(0, Math.round(window.innerHeight * 0.90));
                     reportProgress();
                     return false;
                 }
@@ -535,9 +462,7 @@ object ReaderHtmlBuilder {
                     return false;
                 } else {
                     if (window.scrollY <= 8) return true;
-                    window.scrollBy(0, -getVerticalStep());
-                    updateBottomMask();
-                    setTimeout(updateBottomMask, 60);
+                    window.scrollBy(0, -Math.round(window.innerHeight * 0.90));
                     reportProgress();
                     return false;
                 }
@@ -555,10 +480,7 @@ object ReaderHtmlBuilder {
                 if (window.scrollX !== 0) window.scrollTo(0, window.scrollY);
                 if (paged) return;
                 clearTimeout(scrollTimer);
-                scrollTimer = setTimeout(function() {
-                    updateBottomMask();
-                    reportProgress();
-                }, 90);
+                scrollTimer = setTimeout(reportProgress, 150);
             });
         })();
         </script>
