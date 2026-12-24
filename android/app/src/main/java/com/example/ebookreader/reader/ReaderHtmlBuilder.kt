@@ -444,15 +444,17 @@ object ReaderHtmlBuilder {
                 clearTtsHighlight();
             };
 
-            function findClippedBottomLineTop() {
+            function findFirstOverflowLine() {
                 var vh = window.innerHeight || 640;
+                var cutoff = vh - 6; // single source of truth for both mask & scroll
                 var blocks = document.querySelectorAll('p,h1,h2,h3,h4,li,blockquote,div');
                 var bestTop = -1;
+                var bestBottom = -1;
                 for (var i = 0; i < blocks.length; i++) {
                     var el = blocks[i];
                     if (el.id === '__ebook_wrap' || el.id === '__bottom_mask') continue;
                     var r = el.getBoundingClientRect();
-                    if (r.top < vh && r.bottom > vh) {
+                    if (r.top < vh && r.bottom > cutoff) {
                         try {
                             var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null, false);
                             var tn;
@@ -463,9 +465,10 @@ object ReaderHtmlBuilder {
                                 var rects = range.getClientRects();
                                 for (var k = 0; k < rects.length; k++) {
                                     var lr = rects[k];
-                                    if (lr.height > 4 && lr.bottom > vh - 1 && lr.top < vh && lr.top > vh * 0.4) {
+                                    if (lr.height > 4 && lr.bottom > cutoff && lr.top < vh && lr.top > vh * 0.4) {
                                         if (bestTop < 0 || lr.top < bestTop) {
                                             bestTop = lr.top;
+                                            bestBottom = lr.bottom;
                                         }
                                     }
                                 }
@@ -473,7 +476,7 @@ object ReaderHtmlBuilder {
                         } catch (e) {}
                     }
                 }
-                return bestTop;
+                return { top: bestTop, bottom: bestBottom };
             }
 
             function updateBottomMask() {
@@ -485,18 +488,19 @@ object ReaderHtmlBuilder {
                     document.body.appendChild(mask);
                 }
                 var vh = window.innerHeight || 640;
-                var clippedTop = findClippedBottomLineTop();
-                if (clippedTop > 0 && clippedTop < vh) {
-                    mask.style.height = Math.ceil(vh - clippedTop + 1) + 'px';
+                var ov = findFirstOverflowLine();
+                if (ov.top > 0 && ov.top < vh) {
+                    mask.style.height = Math.ceil(vh - ov.top + 2) + 'px';
                 } else {
                     mask.style.height = '0px';
                 }
             }
 
             function getSmartNextScrollY() {
-                var clippedTop = findClippedBottomLineTop();
-                if (clippedTop > 0) {
-                    return Math.max(1, Math.floor(clippedTop) - 4);
+                var ov = findFirstOverflowLine();
+                if (ov.top > 0) {
+                    // Exact match with the masked line -> zero repeated lines & zero missing lines!
+                    return Math.max(1, Math.floor(ov.top) - 2);
                 }
                 return getVerticalStep();
             }
