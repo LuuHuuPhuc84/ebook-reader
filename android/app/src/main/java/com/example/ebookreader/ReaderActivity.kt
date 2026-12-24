@@ -22,6 +22,7 @@ import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowInsets
@@ -192,6 +193,10 @@ class ReaderActivity : AppCompatActivity() {
     private var isAdjustingBrightness = false
     private var longPressArmed = false
     private var movedTooFar = false
+    private var pinchConsumed = false
+    private var pinchStartFontSize = 18
+    private var pinchAccumScale = 1f
+    private lateinit var fontScaleDetector: ScaleGestureDetector
     private val hideBrightnessHudRunnable = Runnable { brightnessHud.visibility = View.GONE }
     private val longPressBrightnessRunnable = Runnable {
         if (!movedTooFar) {
@@ -229,6 +234,38 @@ class ReaderActivity : AppCompatActivity() {
         ttsSpeed = prefs.ttsSpeed
         audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+        fontScaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                pinchConsumed = true
+                isAdjustingBrightness = false
+                longPressArmed = false
+                mainHandler.removeCallbacks(longPressBrightnessRunnable)
+                mainHandler.removeCallbacks(longPressEdgeSelectRunnable)
+                brightnessHud.visibility = View.GONE
+                pinchStartFontSize = prefs.fontSizeSp
+                pinchAccumScale = 1f
+                return true
+            }
+
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                pinchAccumScale *= detector.scaleFactor
+                val target = (pinchStartFontSize * pinchAccumScale).toInt().coerceIn(14, 32)
+                if (target != prefs.fontSizeSp) {
+                    prefs = prefs.copy(fontSizeSp = target)
+                    showFontSizeHud(target)
+                }
+                return true
+            }
+
+            override fun onScaleEnd(detector: ScaleGestureDetector) {
+                if (prefs.fontSizeSp != pinchStartFontSize) {
+                    prefsStore.save(prefs)
+                    pendingSnippet = currentSnippet
+                    loadChapter(currentChapter, currentFraction)
+                }
+                scheduleHideBrightnessHud()
+            }
+        })
 
         val bookId = intent.getStringExtra(EXTRA_BOOK_ID)
         val item = bookId?.let { repo.getBookById(it) }
@@ -425,9 +462,27 @@ class ReaderActivity : AppCompatActivity() {
     private fun handleReaderTouch(ev: MotionEvent): Boolean {
         val width = webView.width.coerceAtLeast(1)
         val height = webView.height.coerceAtLeast(1)
+        fontScaleDetector.onTouchEvent(ev)
+
+        // Immediately cancel brightness / copy / swipe the moment 2+ fingers touch the screen!
+        if (ev.pointerCount >= 2 || ev.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
+            pinchConsumed = true
+            isAdjustingBrightness = false
+            longPressArmed = false
+            mainHandler.removeCallbacks(longPressBrightnessRunnable)
+            mainHandler.removeCallbacks(longPressEdgeSelectRunnable)
+            return true
+        }
+        if (pinchConsumed) {
+            if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
+                pinchConsumed = false
+            }
+            return true
+        }
 
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                pinchConsumed = false
                 downX = ev.x
                 downY = ev.y
                 lastY = ev.y
@@ -700,6 +755,13 @@ class ReaderActivity : AppCompatActivity() {
         val pct = (value * 100).toInt().coerceIn(1, 100)
         tvBrightnessText.text = "☀ $pct%"
         pbBrightness.progress = pct
+        brightnessHud.visibility = View.VISIBLE
+    }
+
+    private fun showFontSizeHud(sizeSp: Int) {
+        mainHandler.removeCallbacks(hideBrightnessHudRunnable)
+        tvBrightnessText.text = "Aa ${sizeSp}px"
+        pbBrightness.progress = (((sizeSp - 14).toFloat() / 18f) * 100f).toInt().coerceIn(0, 100)
         brightnessHud.visibility = View.VISIBLE
     }
 
