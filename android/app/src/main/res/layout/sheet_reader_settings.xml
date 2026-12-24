@@ -35,7 +35,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Màu nền"
+                    android:text="@string/reader_theme"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -54,7 +54,7 @@
                         android:layout_marginEnd="6dp"
                         android:layout_weight="1"
                         android:backgroundTint="#FFFFFF"
-                        android:text="Sáng"
+                        android:text="@string/theme_light"
                         android:textAllCaps="false"
                         android:textColor="#1F2329"
                         android:textSize="12sp" />
@@ -67,7 +67,7 @@
                         android:layout_marginEnd="6dp"
                         android:layout_weight="1"
                         android:backgroundTint="#F4ECD8"
-                        android:text="Sepia"
+                        android:text="@string/theme_sepia"
                         android:textAllCaps="false"
                         android:textColor="#433422"
                         android:textSize="12sp" />
@@ -80,7 +80,7 @@
                         android:layout_marginEnd="6dp"
                         android:layout_weight="1"
                         android:backgroundTint="#E6E7EB"
-                        android:text="Xám"
+                        android:text="@string/theme_gray"
                         android:textAllCaps="false"
                         android:textColor="#26292E"
                         android:textSize="12sp" />
@@ -92,7 +92,7 @@
                         android:layout_height="40dp"
                         android:layout_weight="1"
                         android:backgroundTint="#16181D"
-                        android:text="Tối"
+                        android:text="@string/theme_dark"
                         android:textAllCaps="false"
                         android:textColor="#D6DAE2"
                         android:textSize="12sp" />
@@ -102,7 +102,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
-                    android:text="Phông chữ"
+                    android:text="@string/reader_font"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -208,7 +208,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
                     android:layout_marginTop="6dp"
-                    android:text="Căn đều hai bên"
+                    android:text="@string/reader_justify"
                     android:textColor="@color/text_primary" />
             </LinearLayout>
 
@@ -224,7 +224,7 @@
                     android:id="@+id/tvBrightnessLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Độ sáng đọc sách"
+                    android:text="@string/reader_brightness_hint"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -249,7 +249,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    android:text="Kiểu cuộn / lật trang"
+                    android:text="@string/reader_scroll_mode"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -268,7 +268,7 @@
                         android:layout_marginEnd="6dp"
                         android:layout_weight="1"
                         android:backgroundTint="#F3F4F6"
-                        android:text="Cuộn dọc"
+                        android:text="@string/mode_vertical"
                         android:textAllCaps="false"
                         android:textColor="@color/text_primary"
                         android:textSize="12sp" />
@@ -281,7 +281,7 @@
                         android:layout_marginEnd="6dp"
                         android:layout_weight="1"
                         android:backgroundTint="#F3F4F6"
-                        android:text="Lật ngang"
+                        android:text="@string/mode_paged_h"
                         android:textAllCaps="false"
                         android:textColor="@color/text_primary"
                         android:textSize="12sp" />
@@ -293,7 +293,7 @@
                         android:layout_height="42dp"
                         android:layout_weight="1"
                         android:backgroundTint="#F3F4F6"
-                        android:text="Từng trang"
+                        android:text="@string/mode_paged_v"
                         android:textAllCaps="false"
                         android:textColor="@color/text_primary"
                         android:textSize="12sp" />
@@ -304,28 +304,28 @@
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
                     android:layout_marginTop="12dp"
-                    android:text="Giữ sáng màn hình khi đọc"
+                    android:text="@string/reader_keep_screen_on"
                     android:textColor="@color/text_primary" />
 
                 <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/swLockOrientation"
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
-                    android:text="Khoá xoay màn hình"
+                    android:text="@string/reader_lock_orientation"
                     android:textColor="@color/text_primary" />
 
                 <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/swFullScreenCutout"
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
-                    android:text="Full màn hình vùng camera (tắt = cắt từ camera)"
+                    android:text="@string/reader_cutout"
                     android:textColor="@color/text_primary" />
 
                 <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/swVolumeKeys"
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
-                    android:text="Nút âm lượng lật trang (khi tắt TTS)"
+                    android:text="@string/reader_volume_keys"
                     android:textColor="@color/text_primary" />
             </LinearLayout>
 
@@ -378,7 +378,7 @@
                         android:layout_marginEnd="4dp"
                         android:layout_weight="1"
                         android:backgroundTint="#F3F4F6"
-                        android:text="Tắt"
+                        android:text="@string/sleep_off"
                         android:textAllCaps="false"
                         android:textColor="@color/text_primary"
                         android:textSize="12sp" />
@@ -427,7 +427,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
                     android:layout_marginTop="14dp"
-                    android:text="Tự dừng đọc khi vuốt/cuộn bằng tay"
+                    android:text="@string/reader_stop_tts_swipe"
                     android:textColor="@color/text_primary" />
 
                 <LinearLayout
@@ -444,7 +444,7 @@
                         android:layout_marginEnd="6dp"
                         android:layout_weight="1"
                         android:backgroundTint="#EEF2FF"
-                        android:text="Ngôn ngữ TTS"
+                        android:text="@string/reader_tts_lang"
                         android:textAllCaps="false"
                         android:textColor="#1E40AF"
                         android:textSize="12sp"
@@ -457,7 +457,7 @@
                         android:layout_height="40dp"
                         android:layout_weight="1"
                         android:backgroundTint="#FFF0F3"
-                        android:text="Chọn giọng đọc"
+                        android:text="@string/reader_tts_voice"
                         android:textAllCaps="false"
                         android:textColor="@color/brand_primary"
                         android:textSize="12sp"

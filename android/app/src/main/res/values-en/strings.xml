@@ -1,0 +1,54 @@
+<resources>
+    <string name="app_name">eBoox Lite</string>
+    <string name="search_hint">Search by title or author…</string>
+    <string name="import_book">Add books (EPUB, MOBI, PRC, PDF, TXT)</string>
+    <string name="empty_title">No books yet</string>
+    <string name="empty_desc">Tap the + button below to import .epub, .mobi, .prc, .pdf or .txt files from your device.</string>
+    <string name="tab_books">Books</string>
+    <string name="tab_shelves">Shelves</string>
+    <string name="recently_read">RECENTLY READ</string>
+    <string name="continue_reading">CONTINUE ›</string>
+    <string name="show_all">Show all ✕</string>
+    <string name="importing">Importing books…</string>
+
+    <!-- Reader -->
+    <string name="reader_auto_scroll">Auto scroll</string>
+    <string name="reader_settings">Settings</string>
+    <string name="reader_brightness_hint">Reading brightness</string>
+    <string name="reader_theme">Theme</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_sepia">Sepia</string>
+    <string name="theme_gray">Gray</string>
+    <string name="theme_dark">Dark</string>
+    <string name="reader_font">Font family</string>
+    <string name="reader_font_size">Font size</string>
+    <string name="reader_line_height">Line spacing</string>
+    <string name="reader_margin">Margins</string>
+    <string name="reader_justify">Justify text</string>
+    <string name="reader_scroll_mode">Scroll / Page mode</string>
+    <string name="mode_vertical">Scroll</string>
+    <string name="mode_paged_h">Horizontal</string>
+    <string name="mode_paged_v">Page step</string>
+    <string name="reader_keep_screen_on">Keep screen on while reading</string>
+    <string name="reader_lock_orientation">Lock screen rotation</string>
+    <string name="reader_cutout">Full screen over camera cutout</string>
+    <string name="reader_volume_keys">Volume keys turn pages (when TTS off)</string>
+    <string name="reader_stop_tts_swipe">Stop TTS when swiping manually</string>
+    <string name="reader_tts_lang">TTS language</string>
+    <string name="reader_tts_voice">Select voice</string>
+    <string name="reader_app_lang">App language</string>
+    <string name="toc_search_hint">Quick search chapter title / number…</string>
+    <string name="export_bookmarks">Export / Share bookmarks (Markdown)</string>
+    <string name="no_data">No items</string>
+    <string name="sleep_off">Off</string>
+
+    <!-- Sync -->
+    <string name="sync_title">Sync &amp; Backup</string>
+    <string name="sync_drive_title">Direct Google Drive Sync</string>
+    <string name="sync_zip_title">Quick Backup &amp; Restore (.zip)</string>
+    <string name="sync_zip_desc">Works 100% instantly without setup. Save directly to Google Drive or share to another device.</string>
+    <string name="sync_backup_progress">Backup progress &amp; shelves (.zip)</string>
+    <string name="sync_backup_full">Full backup including book files (.zip)</string>
+    <string name="sync_restore">Restore from backup (.zip)</string>
+    <string name="sync_sign_out">Sign out</string>
+</resources>

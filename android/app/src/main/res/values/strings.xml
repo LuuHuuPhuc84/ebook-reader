@@ -1,11 +1,54 @@
 <resources>
     <string name="app_name">eBoox Lite</string>
     <string name="search_hint">Tìm theo tên sách hoặc tác giả…</string>
-    <string name="import_book">Thêm sách (EPUB, MOBI, PRC)</string>
+    <string name="import_book">Thêm sách (EPUB, MOBI, PRC, PDF, TXT)</string>
     <string name="empty_title">Chưa có sách nào</string>
-    <string name="empty_desc">Nhấn nút + bên dưới để thêm file .epub, .mobi hoặc .prc từ máy của bạn.</string>
+    <string name="empty_desc">Nhấn nút + bên dưới để thêm file .epub, .mobi, .prc, .pdf hoặc .txt từ máy của bạn.</string>
     <string name="tab_books">Sách</string>
     <string name="tab_shelves">Kệ sách</string>
     <string name="recently_read">ĐỌC GẦN ĐÂY</string>
     <string name="continue_reading">TIẾP TỤC ›</string>
+    <string name="show_all">Hiện tất cả ✕</string>
+    <string name="importing">Đang thêm sách…</string>
+
+    <!-- Reader -->
+    <string name="reader_auto_scroll">Cuộn tự động</string>
+    <string name="reader_settings">Giao diện</string>
+    <string name="reader_brightness_hint">Độ sáng đọc sách</string>
+    <string name="reader_theme">Màu nền</string>
+    <string name="theme_light">Sáng</string>
+    <string name="theme_sepia">Sepia</string>
+    <string name="theme_gray">Xám</string>
+    <string name="theme_dark">Tối</string>
+    <string name="reader_font">Phông chữ</string>
+    <string name="reader_font_size">Cỡ chữ</string>
+    <string name="reader_line_height">Giãn dòng</string>
+    <string name="reader_margin">Lề trang</string>
+    <string name="reader_justify">Căn đều hai bên</string>
+    <string name="reader_scroll_mode">Kiểu cuộn / lật trang</string>
+    <string name="mode_vertical">Cuộn dọc</string>
+    <string name="mode_paged_h">Lật ngang</string>
+    <string name="mode_paged_v">Từng trang</string>
+    <string name="reader_keep_screen_on">Giữ sáng màn hình khi đọc</string>
+    <string name="reader_lock_orientation">Khoá xoay màn hình</string>
+    <string name="reader_cutout">Full màn hình vùng camera (tắt = cắt từ camera)</string>
+    <string name="reader_volume_keys">Nút âm lượng lật trang (khi tắt TTS)</string>
+    <string name="reader_stop_tts_swipe">Tự dừng đọc khi vuốt/cuộn bằng tay</string>
+    <string name="reader_tts_lang">Ngôn ngữ TTS</string>
+    <string name="reader_tts_voice">Chọn giọng đọc</string>
+    <string name="reader_app_lang">Ngôn ngữ app</string>
+    <string name="toc_search_hint">Tìm nhanh tên / số chương…</string>
+    <string name="export_bookmarks">Xuất / Chia sẻ đánh dấu (Markdown)</string>
+    <string name="no_data">Chưa có dữ liệu</string>
+    <string name="sleep_off">Tắt</string>
+
+    <!-- Sync -->
+    <string name="sync_title">Đồng bộ &amp; Sao lưu</string>
+    <string name="sync_drive_title">Đồng bộ Google Drive trực tiếp</string>
+    <string name="sync_zip_title">Sao lưu &amp; Khôi phục nhanh (.zip)</string>
+    <string name="sync_zip_desc">Dùng được ngay 100% không cần cấu hình. Chọn lưu thẳng vào Google Drive trên máy hoặc gửi qua Zalo/máy khác.</string>
+    <string name="sync_backup_progress">Sao lưu tiến độ &amp; kệ sách (.zip)</string>
+    <string name="sync_backup_full">Sao lưu đầy đủ kèm file sách (.zip)</string>
+    <string name="sync_restore">Khôi phục từ file sao lưu (.zip)</string>
+    <string name="sync_sign_out">Thoát</string>
 </resources>

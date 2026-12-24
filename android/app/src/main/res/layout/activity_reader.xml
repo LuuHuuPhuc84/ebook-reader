@@ -244,7 +244,7 @@
                 android:paddingTop="6dp"
                 android:paddingEnd="10dp"
                 android:paddingBottom="6dp"
-                android:text="Cuộn tự động"
+                android:text="@string/reader_auto_scroll"
                 android:textColor="#E5E7EB"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -260,7 +260,7 @@
                 android:paddingTop="6dp"
                 android:paddingEnd="10dp"
                 android:paddingBottom="6dp"
-                android:text="Giao diện"
+                android:text="@string/reader_settings"
                 android:textColor="@color/white"
                 android:textSize="13sp"
                 android:textStyle="bold" />

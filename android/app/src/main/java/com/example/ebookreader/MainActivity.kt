@@ -18,6 +18,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
 import androidx.cardview.widget.CardView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -228,7 +230,8 @@ class MainActivity : AppCompatActivity() {
             }
             popup.menu.add(1, 98, 98, if (hideFinishedInMain) "✓ Ẩn sách đã đọc" else "Ẩn sách đã đọc")
             popup.menu.add(1, 99, 99, "＋ Tạo kệ sách mới")
-            popup.menu.add(1, 100, 100, "＋ Thêm sách (.epub/.mobi/.prc)")
+            popup.menu.add(1, 100, 100, "＋ Thêm sách (.epub/.mobi/.prc/.pdf/.txt)")
+            popup.menu.add(1, 101, 101, "🌐 Ngôn ngữ / Language")
             popup.setOnMenuItemClickListener { item ->
                 when (item.itemId) {
                     98 -> {
@@ -238,6 +241,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     99 -> showCreateShelfDialog()
                     100 -> importLauncher.launch(arrayOf("*/*"))
+                    101 -> showAppLanguageDialog()
                     else -> {
                         sortMode = SortMode.values()[item.itemId]
                         refreshUi()
@@ -562,6 +566,30 @@ class MainActivity : AppCompatActivity() {
                     "Tiến độ: ${book.overallProgress}% (Chương ${book.currentChapter + 1}/${book.chapterCount})"
             )
             .setPositiveButton("Đọc ngay") { _, _ -> openBook(book) }
+            .setNegativeButton("Đóng", null)
+            .show()
+    }
+
+    private fun showAppLanguageDialog() {
+        val labels = arrayOf("Tiếng Việt", "English", "Theo ngôn ngữ máy (System)")
+        val tags = arrayOf("vi", "en", "")
+        val cur = AppCompatDelegate.getApplicationLocales().toLanguageTags()
+        val checked = when {
+            cur.startsWith("en") -> 1
+            cur.startsWith("vi") -> 0
+            else -> 2
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Ngôn ngữ / App Language")
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                dialog.dismiss()
+                val locales = if (tags[which].isEmpty()) {
+                    LocaleListCompat.getEmptyLocaleList()
+                } else {
+                    LocaleListCompat.forLanguageTags(tags[which])
+                }
+                AppCompatDelegate.setApplicationLocales(locales)
+            }
             .setNegativeButton("Đóng", null)
             .show()
     }

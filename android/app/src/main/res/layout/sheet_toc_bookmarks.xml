@@ -24,7 +24,7 @@
         android:layout_marginBottom="4dp"
         android:background="@drawable/bg_badge"
         android:backgroundTint="#F3F4F6"
-        android:hint="Tìm nhanh tên / số chương…"
+        android:hint="@string/toc_search_hint"
         android:inputType="text"
         android:maxLines="1"
         android:paddingStart="12dp"
@@ -45,7 +45,7 @@
         android:layout_width="match_parent"
         android:layout_height="200dp"
         android:gravity="center"
-        android:text="Chưa có dữ liệu"
+        android:text="@string/no_data"
         android:textColor="@color/text_secondary"
         android:visibility="gone" />
 
@@ -55,7 +55,7 @@
         android:layout_height="44dp"
         android:layout_margin="12dp"
         android:backgroundTint="@color/brand_primary"
-        android:text="Xuất / Chia sẻ đánh dấu (Markdown)"
+        android:text="@string/export_bookmarks"
         android:textAllCaps="false"
         android:textColor="@color/white"
         android:textStyle="bold"
