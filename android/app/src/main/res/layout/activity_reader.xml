@@ -99,10 +99,11 @@
             android:progressTint="#FFD166" />
 
         <TextView
+            android:id="@+id/tvHudSubtitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="Độ sáng đọc sách"
+            android:text="@string/reader_brightness_hint"
             android:textColor="#CCFFFFFF"
             android:textSize="11sp" />
     </LinearLayout>

@@ -107,6 +107,7 @@ class ReaderActivity : AppCompatActivity() {
     private lateinit var readerLoading: ProgressBar
     private lateinit var brightnessHud: LinearLayout
     private lateinit var tvBrightnessText: TextView
+    private lateinit var tvHudSubtitle: TextView
     private lateinit var pbBrightness: ProgressBar
     private lateinit var topBar: LinearLayout
     private lateinit var bottomBar: LinearLayout
@@ -325,6 +326,7 @@ class ReaderActivity : AppCompatActivity() {
         readerLoading = findViewById(R.id.readerLoading)
         brightnessHud = findViewById(R.id.brightnessHud)
         tvBrightnessText = findViewById(R.id.tvBrightnessText)
+        tvHudSubtitle = findViewById(R.id.tvHudSubtitle)
         pbBrightness = findViewById(R.id.pbBrightness)
         topBar = findViewById(R.id.topBar)
         bottomBar = findViewById(R.id.bottomBar)
@@ -754,6 +756,7 @@ class ReaderActivity : AppCompatActivity() {
         mainHandler.removeCallbacks(hideBrightnessHudRunnable)
         val pct = (value * 100).toInt().coerceIn(1, 100)
         tvBrightnessText.text = "☀ $pct%"
+        tvHudSubtitle.text = getString(R.string.reader_brightness_hint)
         pbBrightness.progress = pct
         brightnessHud.visibility = View.VISIBLE
     }
@@ -761,6 +764,7 @@ class ReaderActivity : AppCompatActivity() {
     private fun showFontSizeHud(sizeSp: Int) {
         mainHandler.removeCallbacks(hideBrightnessHudRunnable)
         tvBrightnessText.text = "Aa ${sizeSp}px"
+        tvHudSubtitle.text = getString(R.string.reader_font_size)
         pbBrightness.progress = (((sizeSp - 14).toFloat() / 18f) * 100f).toInt().coerceIn(0, 100)
         brightnessHud.visibility = View.VISIBLE
     }
