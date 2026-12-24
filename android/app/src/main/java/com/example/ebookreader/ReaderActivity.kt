@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.view.ActionMode
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -75,7 +76,9 @@ class ReaderActivity : AppCompatActivity() {
     private var currentFraction = 0f
     private var pendingScrollFraction = 0f
     private var pendingHighlight: String? = null
+    private var pendingFragment: String? = null
     private var overlayVisible = false
+    private var allowEdgeSelection = false
 
     private lateinit var readerRoot: FrameLayout
     private lateinit var webView: WebView
@@ -146,9 +149,18 @@ class ReaderActivity : AppCompatActivity() {
         if (!movedTooFar) {
             longPressArmed = true
             isAdjustingBrightness = true
+            allowEdgeSelection = false
             startBrightness = effectiveBrightness()
             webView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             showBrightnessHud(startBrightness)
+        }
+    }
+    private val longPressEdgeSelectRunnable = Runnable {
+        if (!movedTooFar) {
+            allowEdgeSelection = true
+            webView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            webView.evaluateJavascript("if (window.__setSelectable) window.__setSelectable(true);", null)
+            Toast.makeText(this, "Đã bật chọn chữ (chạm lại để khóa)", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -289,13 +301,18 @@ class ReaderActivity : AppCompatActivity() {
                 pendingScrollFraction = 0f
                 val highlight = pendingHighlight
                 pendingHighlight = null
+                val anchor = pendingFragment
+                pendingFragment = null
 
+                val anchorEsc = (anchor ?: "").replace("\\", "\\\\").replace("'", "\\'")
                 val js = buildString {
                     append("if (window.__readerInit) window.__readerInit(")
                     append(if (prefs.pagedMode) "true" else "false")
                     append(", ")
                     append(frag)
-                    append(");")
+                    append(", '")
+                    append(anchorEsc)
+                    append("');")
                     if (!highlight.isNullOrBlank()) {
                         val esc = highlight.replace("\\", "\\\\").replace("'", "\\'")
                         append(" if (window.__readerHighlight) window.__readerHighlight('$esc');")
@@ -312,7 +329,16 @@ class ReaderActivity : AppCompatActivity() {
         //  2. Hold (~220ms) + swipe UP/DOWN anywhere -> adjust brightness
         //  3. In Paged mode, vertical swipe anywhere -> adjust brightness; horizontal swipe -> turn page
         //  4. Tap center -> toggle overlay toolbars; tap left/right -> turn page
+        // Block Android text-selection ActionMode (Copy/Share) unless edge long-press enabled it
+        webView.setOnLongClickListener { !allowEdgeSelection }
         webView.setOnTouchListener { _, ev -> handleReaderTouch(ev) }
+    }
+
+    override fun onActionModeStarted(mode: ActionMode?) {
+        super.onActionModeStarted(mode)
+        if (!allowEdgeSelection && !ttsPlaying) {
+            mode?.finish()
+        }
     }
 
     private fun handleReaderTouch(ev: MotionEvent): Boolean {
@@ -330,8 +356,15 @@ class ReaderActivity : AppCompatActivity() {
                 isAdjustingBrightness = false
                 startBrightness = effectiveBrightness()
                 mainHandler.removeCallbacks(longPressBrightnessRunnable)
-                // Hold + swipe up/down anywhere activates brightness adjustment
-                mainHandler.postDelayed(longPressBrightnessRunnable, 220L)
+                mainHandler.removeCallbacks(longPressEdgeSelectRunnable)
+                val inCenter = ev.x in (width * 0.22f)..(width * 0.78f)
+                if (inCenter) {
+                    // Center hold -> brightness adjustment (never triggers Copy menu)
+                    mainHandler.postDelayed(longPressBrightnessRunnable, 220L)
+                } else {
+                    // Edge hold -> unlock text selection / Copy; edge vertical swipe still adjusts brightness
+                    mainHandler.postDelayed(longPressEdgeSelectRunnable, 360L)
+                }
                 return false
             }
 
@@ -342,6 +375,7 @@ class ReaderActivity : AppCompatActivity() {
                     movedTooFar = true
                     if (!longPressArmed) {
                         mainHandler.removeCallbacks(longPressBrightnessRunnable)
+                        mainHandler.removeCallbacks(longPressEdgeSelectRunnable)
                     }
                 }
 
@@ -369,6 +403,7 @@ class ReaderActivity : AppCompatActivity() {
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 mainHandler.removeCallbacks(longPressBrightnessRunnable)
+                mainHandler.removeCallbacks(longPressEdgeSelectRunnable)
                 if (isAdjustingBrightness) {
                     isAdjustingBrightness = false
                     longPressArmed = false
@@ -390,8 +425,13 @@ class ReaderActivity : AppCompatActivity() {
                     return true
                 }
 
-                // Clean tap
+                // Clean tap clears edge selection mode first, then handles page turn / toolbar toggle
                 if (ev.actionMasked == MotionEvent.ACTION_UP && elapsed < 320 && !movedTooFar) {
+                    if (allowEdgeSelection) {
+                        allowEdgeSelection = false
+                        webView.evaluateJavascript("if (window.__setSelectable) window.__setSelectable(false);", null)
+                        return true
+                    }
                     val rx = ev.x / width
                     when {
                         rx < 0.28f -> turnPagePrev()
@@ -467,13 +507,15 @@ class ReaderActivity : AppCompatActivity() {
         }
     }
 
-    private fun loadChapter(index: Int, startFraction: Float, highlight: String? = null) {
+    private fun loadChapter(index: Int, startFraction: Float, highlight: String? = null, fragment: String? = null) {
         val doc = document ?: return
         val safe = index.coerceIn(0, (doc.chapterCount - 1).coerceAtLeast(0))
         currentChapter = safe
         currentFraction = startFraction.coerceIn(0f, 1f)
         pendingScrollFraction = currentFraction
         pendingHighlight = highlight
+        pendingFragment = fragment
+        allowEdgeSelection = false
         seekChapter.progress = safe
         readerLoading.visibility = View.VISIBLE
         val path = doc.getChapterPath(safe)
@@ -672,6 +714,14 @@ class ReaderActivity : AppCompatActivity() {
             return
         }
         val next = ttsQueue.removeAt(0)
+        // Highlight & auto-scroll the spoken chunk softly in WebView
+        val snippet = next.replace(Regex("\\s+"), " ").trim().take(42)
+            .replace("\\", "\\\\").replace("'", "\\'")
+        if (snippet.length >= 6) {
+            runOnUiThread {
+                webView.evaluateJavascript("if (window.__readerHighlight) window.__readerHighlight('$snippet');", null)
+            }
+        }
         tts?.speak(next, TextToSpeech.QUEUE_FLUSH, null, "utt_${System.currentTimeMillis()}")
     }
 
@@ -680,6 +730,7 @@ class ReaderActivity : AppCompatActivity() {
         ttsQueue.clear()
         tts?.stop()
         btnTts.clearColorFilter()
+        webView.evaluateJavascript("if (window.getSelection) window.getSelection().removeAllRanges();", null)
     }
 
     private fun showTtsSpeedDialog() {
@@ -868,26 +919,26 @@ class ReaderActivity : AppCompatActivity() {
         })
 
         tvLineHeightLabel.text = String.format(Locale.US, "Giãn dòng: %.2f", prefs.lineHeight)
-        seekLineHeight.progress = (((prefs.lineHeight - 1.2f) / 0.1f).toInt()).coerceIn(0, 12)
+        seekLineHeight.progress = (((prefs.lineHeight - 1.1f) / 0.1f).toInt()).coerceIn(0, 11)
         seekLineHeight.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
-                if (fromUser) tvLineHeightLabel.text = String.format(Locale.US, "Giãn dòng: %.2f", 1.2f + p * 0.1f)
+                if (fromUser) tvLineHeightLabel.text = String.format(Locale.US, "Giãn dòng: %.2f", 1.1f + p * 0.1f)
             }
             override fun onStartTrackingTouch(sb: SeekBar?) {}
             override fun onStopTrackingTouch(sb: SeekBar?) {
-                sb?.let { updateAndReload(prefs.copy(lineHeight = 1.2f + it.progress * 0.1f)) }
+                sb?.let { updateAndReload(prefs.copy(lineHeight = 1.1f + it.progress * 0.1f)) }
             }
         })
 
         tvMarginLabel.text = "Lề trang: ${prefs.marginDp}px"
-        seekMargin.progress = (prefs.marginDp - 8).coerceIn(0, 34)
+        seekMargin.progress = (prefs.marginDp - 4).coerceIn(0, 28)
         seekMargin.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
-                if (fromUser) tvMarginLabel.text = "Lề trang: ${8 + p}px"
+                if (fromUser) tvMarginLabel.text = "Lề trang: ${4 + p}px"
             }
             override fun onStartTrackingTouch(sb: SeekBar?) {}
             override fun onStopTrackingTouch(sb: SeekBar?) {
-                sb?.let { updateAndReload(prefs.copy(marginDp = 8 + it.progress)) }
+                sb?.let { updateAndReload(prefs.copy(marginDp = 4 + it.progress)) }
             }
         })
 
@@ -945,8 +996,9 @@ class ReaderActivity : AppCompatActivity() {
                     }
                     lv.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
                     lv.setOnItemClickListener { _, _, i, _ ->
+                        val entry = doc.toc[i]
                         dialog.dismiss()
-                        loadChapter(doc.toc[i].chapterIndex, 0f)
+                        loadChapter(entry.chapterIndex, 0f, fragment = entry.fragment)
                     }
                     lv.setOnItemLongClickListener(null)
                 }
@@ -1050,17 +1102,20 @@ class ReaderActivity : AppCompatActivity() {
             #__ebook_wrap {
                 box-sizing: border-box;
                 height: 100vh;
-                padding: ${prefs.marginDp}px;
+                padding: 8px ${prefs.marginDp}px;
                 column-gap: ${prefs.marginDp * 2}px;
                 column-fill: auto;
             }
             """.trimIndent()
         } else {
             """
-            html, body {
+            html {
                 margin: 0 !important;
-                padding: ${prefs.marginDp}px !important;
-                padding-bottom: 60px !important;
+                padding: 0 !important;
+            }
+            body {
+                margin: 0 !important;
+                padding: 8px ${prefs.marginDp}px 56px ${prefs.marginDp}px !important;
             }
             """.trimIndent()
         }
@@ -1076,8 +1131,26 @@ class ReaderActivity : AppCompatActivity() {
                 text-align: $align !important;
                 word-wrap: break-word !important;
                 -webkit-text-size-adjust: none !important;
+                -webkit-user-select: none;
+                user-select: none;
+                -webkit-touch-callout: none;
+            }
+            body.__selectable, body.__selectable * {
+                -webkit-user-select: text !important;
+                user-select: text !important;
+                -webkit-touch-callout: default !important;
             }
             $pagedCss
+            div, section, article, main {
+                margin-left: 0 !important;
+                margin-right: 0 !important;
+                padding-left: 0 !important;
+                padding-right: 0 !important;
+            }
+            p {
+                margin: 0.35em 0 !important;
+                padding: 0 !important;
+            }
             p, div, span, li {
                 color: ${t.textHex} !important;
                 background-color: transparent !important;
@@ -1086,9 +1159,8 @@ class ReaderActivity : AppCompatActivity() {
             }
             h1, h2, h3, h4 {
                 color: ${t.textHex} !important;
-                line-height: 1.35 !important;
-                margin-top: 1em !important;
-                margin-bottom: 0.5em !important;
+                line-height: 1.3 !important;
+                margin: 0.65em 0 0.35em 0 !important;
                 text-align: left !important;
             }
             a { color: ${t.linkHex} !important; }
@@ -1127,9 +1199,22 @@ class ReaderActivity : AppCompatActivity() {
                 window.AndroidReader.onProgress(frac);
             }
 
-            window.__readerInit = function(isPaged, startFrac) {
+            window.__setSelectable = function(on) {
+                if (on) {
+                    document.body.classList.add('__selectable');
+                } else {
+                    document.body.classList.remove('__selectable');
+                    if (window.getSelection) window.getSelection().removeAllRanges();
+                }
+            };
+
+            window.__readerInit = function(isPaged, startFrac, anchorId) {
                 paged = !!isPaged;
                 pageWidth = window.innerWidth || 360;
+                var targetEl = null;
+                if (anchorId && anchorId.length > 0) {
+                    targetEl = document.getElementById(anchorId) || (document.getElementsByName(anchorId) || [])[0];
+                }
                 if (paged) {
                     var wrap = document.getElementById('__ebook_wrap');
                     if (wrap) {
@@ -1137,12 +1222,23 @@ class ReaderActivity : AppCompatActivity() {
                         wrap.style.width = '100%';
                         var sw = wrap.scrollWidth;
                         totalPages = Math.max(1, Math.round(sw / pageWidth));
-                        curPage = Math.min(totalPages - 1, Math.max(0, Math.round(startFrac * (totalPages - 1))));
+                        if (targetEl) {
+                            var rect = targetEl.getBoundingClientRect();
+                            var wrapRect = wrap.getBoundingClientRect();
+                            var offsetX = rect.left - wrapRect.left;
+                            curPage = Math.min(totalPages - 1, Math.max(0, Math.floor(offsetX / pageWidth)));
+                        } else {
+                            curPage = Math.min(totalPages - 1, Math.max(0, Math.round(startFrac * (totalPages - 1))));
+                        }
                         wrap.style.transform = 'translateX(' + (-curPage * pageWidth) + 'px)';
                     }
                 } else {
-                    var maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-                    window.scrollTo(0, Math.round(startFrac * maxScroll));
+                    if (targetEl) {
+                        targetEl.scrollIntoView({ behavior: 'auto', block: 'start' });
+                    } else {
+                        var maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+                        window.scrollTo(0, Math.round(startFrac * maxScroll));
+                    }
                 }
                 setTimeout(reportProgress, 120);
             };

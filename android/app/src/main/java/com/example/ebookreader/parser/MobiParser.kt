@@ -319,19 +319,23 @@ class MobiDocument(file: File, fallbackTitle: String, override val format: Strin
 
         val headingRegex = Regex("""(?is)<h[1-3][^>]*>(.*?)</h[1-3]>""")
         finalParts.forEachIndexed { idx, part ->
-            val wrapped = """<!DOCTYPE html><html><head><meta charset="utf-8"/></head><body>$part</body></html>"""
-            chapters.add(wrapped)
-            val plain = EpubDocument.stripHtml(part)
-            chapterPlainTexts.add(plain)
-
-            val m = headingRegex.find(part)
-            val headingTitle = m?.groupValues?.get(1)?.let { EpubDocument.stripHtml(it) }?.take(60)
-            val label = when {
-                !headingTitle.isNullOrBlank() -> headingTitle
-                finalParts.size == 1 -> title
-                else -> "Phần ${idx + 1}"
+            var tocAnchorCount = 0
+            val partWithAnchors = headingRegex.replace(part) { m ->
+                val anchorId = "toc_${idx}_${tocAnchorCount++}"
+                val rawHeading = EpubDocument.stripHtml(m.groupValues[1]).replace(Regex("\\s+"), " ").trim().take(64)
+                if (rawHeading.isNotBlank()) {
+                    tocEntries.add(TocEntry(rawHeading, idx, anchorId, 0))
+                }
+                """<a id="$anchorId"></a>${m.value}"""
             }
-            tocEntries.add(TocEntry(label, idx))
+            val wrapped = """<!DOCTYPE html><html><head><meta charset="utf-8"/></head><body>$partWithAnchors</body></html>"""
+            chapters.add(wrapped)
+            chapterPlainTexts.add(EpubDocument.stripHtml(part))
+
+            if (tocAnchorCount == 0) {
+                val label = if (finalParts.size == 1) title else "Phần ${idx + 1}"
+                tocEntries.add(TocEntry(label, idx))
+            }
         }
     }
 
