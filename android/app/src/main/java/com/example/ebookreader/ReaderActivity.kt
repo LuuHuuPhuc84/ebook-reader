@@ -1320,10 +1320,16 @@ class ReaderActivity : AppCompatActivity() {
         val dialog = BottomSheetDialog(this)
         val view = LayoutInflater.from(this).inflate(R.layout.sheet_toc_bookmarks, null)
         dialog.setContentView(view)
+        // Prevent swipe-down inside the 2000+ chapter ListView from closing the sheet;
+        // only tapping the dimmed area outside (or selecting a chapter / Back) closes it.
+        dialog.behavior.isDraggable = false
+        dialog.setCanceledOnTouchOutside(true)
 
         val tabLayout = view.findViewById<TabLayout>(R.id.tocTabLayout)
         val etTocSearch = view.findViewById<EditText>(R.id.etTocSearch)
-        val lv = view.findViewById<ListView>(R.id.lvToc)
+        val lv = view.findViewById<ListView>(R.id.lvToc).apply {
+            isNestedScrollingEnabled = true
+        }
         val empty = view.findViewById<TextView>(R.id.tvTocEmpty)
         val btnExport = view.findViewById<Button>(R.id.btnExportBookmarks)
         btnExport.setOnClickListener { shareBookmarks() }
