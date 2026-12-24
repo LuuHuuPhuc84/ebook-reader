@@ -117,6 +117,14 @@ class ReaderActivity : AppCompatActivity() {
     private var ttsPlaying = false
     private var ttsSpeed = 1.0f
     private var ttsQueue: MutableList<String> = mutableListOf()
+    private var sleepTimerMinutes = 0
+    private val sleepTimerRunnable = Runnable {
+        if (ttsPlaying) {
+            stopTts()
+            Toast.makeText(this, "Hết giờ hẹn — đã tự dừng đọc sách", Toast.LENGTH_LONG).show()
+        }
+        sleepTimerMinutes = 0
+    }
 
     // Auto-scroll (0 = off, 1 = slow, 2 = medium, 3 = fast)
     private var autoScrollLevel = 0
@@ -688,7 +696,21 @@ class ReaderActivity : AppCompatActivity() {
     private fun startTtsForCurrentChapter() {
         ttsPlaying = true
         btnTts.setColorFilter(Color.parseColor("#FF3B5C"))
-        Toast.makeText(this, "Đang đọc từ màn hình hiện tại (${String.format(Locale.US, "%.2gx", ttsSpeed)}) • nhấn giữ để đổi tốc độ", Toast.LENGTH_SHORT).show()
+        TtsService.onStopRequested = { runOnUiThread { stopTts() } }
+        try {
+            val svc = Intent(this, TtsService::class.java).apply {
+                action = TtsService.ACTION_START
+                putExtra(TtsService.EXTRA_TITLE, bookItem?.title ?: "Đang đọc sách")
+                putExtra(TtsService.EXTRA_BOOK_ID, bookItem?.id)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(svc)
+            } else {
+                startService(svc)
+            }
+        } catch (_: Exception) {
+        }
+        Toast.makeText(this, "Đang đọc từ màn hình hiện tại (${String.format(Locale.US, "%.2gx", ttsSpeed)}) • nhấn giữ để đổi tốc độ / hẹn giờ", Toast.LENGTH_SHORT).show()
         webView.evaluateJavascript("if (window.__ttsStart) window.__ttsStart();", null)
     }
 
@@ -721,18 +743,53 @@ class ReaderActivity : AppCompatActivity() {
         ttsQueue.clear()
         tts?.stop()
         btnTts.clearColorFilter()
+        mainHandler.removeCallbacks(sleepTimerRunnable)
+        TtsService.onStopRequested = null
+        try {
+            stopService(Intent(this, TtsService::class.java))
+        } catch (_: Exception) {
+        }
         webView.evaluateJavascript("if (window.__ttsStop) window.__ttsStop();", null)
     }
 
     private fun showTtsSpeedDialog() {
-        val labels = arrayOf("0.8x (Chậm)", "1.0x (Chuẩn)", "1.25x (Khá nhanh)", "1.5x (Nhanh)", "2.0x (Rất nhanh)")
+        val options = arrayOf(
+            "Tốc độ 0.8x (Chậm)",
+            "Tốc độ 1.0x (Chuẩn)",
+            "Tốc độ 1.25x (Khá nhanh)",
+            "Tốc độ 1.5x (Nhanh)",
+            "Tốc độ 2.0x (Rất nhanh)",
+            "⏱ Hẹn giờ tắt: Tắt hẹn giờ",
+            "⏱ Hẹn giờ tắt: 15 phút",
+            "⏱ Hẹn giờ tắt: 30 phút",
+            "⏱ Hẹn giờ tắt: 45 phút",
+            "⏱ Hẹn giờ tắt: 60 phút"
+        )
         val speeds = floatArrayOf(0.8f, 1.0f, 1.25f, 1.5f, 2.0f)
+        val timers = intArrayOf(0, 15, 30, 45, 60)
+        val title = if (sleepTimerMinutes > 0) {
+            "Giọng đọc TTS (đang hẹn ${sleepTimerMinutes}p)"
+        } else {
+            "Giọng đọc TTS & Hẹn giờ tắt"
+        }
         AlertDialog.Builder(this)
-            .setTitle("Tốc độ đọc giọng nói (TTS)")
-            .setItems(labels) { _, i ->
-                ttsSpeed = speeds[i]
-                tts?.setSpeechRate(ttsSpeed)
-                Toast.makeText(this, "Đã đặt tốc độ ${labels[i]}", Toast.LENGTH_SHORT).show()
+            .setTitle(title)
+            .setItems(options) { _, i ->
+                if (i < 5) {
+                    ttsSpeed = speeds[i]
+                    tts?.setSpeechRate(ttsSpeed)
+                    Toast.makeText(this, "Đã đặt ${options[i]}", Toast.LENGTH_SHORT).show()
+                } else {
+                    val mins = timers[i - 5]
+                    sleepTimerMinutes = mins
+                    mainHandler.removeCallbacks(sleepTimerRunnable)
+                    if (mins > 0) {
+                        mainHandler.postDelayed(sleepTimerRunnable, mins * 60_000L)
+                        Toast.makeText(this, "Sẽ tự dừng đọc sau $mins phút", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(this, "Đã tắt hẹn giờ đọc sách", Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
             .show()
     }

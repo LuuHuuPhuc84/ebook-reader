@@ -1,6 +1,5 @@
 package com.example.ebookreader
 
-import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -10,9 +9,12 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.util.LruCache
+import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
@@ -24,6 +26,7 @@ import android.widget.ProgressBar
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import android.content.pm.ActivityInfo
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -48,6 +51,16 @@ class PdfReaderActivity : AppCompatActivity() {
     private var fileDescriptor: ParcelFileDescriptor? = null
     private var renderer: PdfRenderer? = null
     private lateinit var layoutManager: LinearLayoutManager
+
+    // Memory-safe page bitmap cache (capped at max 48 MB or 1/6 heap)
+    private lateinit var pageCache: LruCache<Int, Bitmap>
+
+    // Pinch-to-zoom state applied smoothly to rvPages
+    private var zoomScale = 1.0f
+    private var panX = 0f
+    private lateinit var scaleDetector: ScaleGestureDetector
+    private lateinit var doubleTapDetector: GestureDetector
+    private var lastPanX = 0f
 
     private lateinit var rvPages: RecyclerView
     private lateinit var tvFooterPage: TextView
@@ -79,7 +92,7 @@ class PdfReaderActivity : AppCompatActivity() {
     private var movedTooFar = false
     private val hideHudRunnable = Runnable { brightnessHud.visibility = View.GONE }
     private val longPressBrightnessRunnable = Runnable {
-        if (!movedTooFar) {
+        if (!movedTooFar && zoomScale <= 1.05f) {
             longPressArmed = true
             isAdjustingBrightness = true
             startBrightness = effectiveBrightness()
@@ -101,6 +114,12 @@ class PdfReaderActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_pdf_reader)
 
+        val maxMemKb = (Runtime.getRuntime().maxMemory() / 1024L).toInt()
+        val cacheKb = (maxMemKb / 6).coerceIn(8 * 1024, 48 * 1024)
+        pageCache = object : LruCache<Int, Bitmap>(cacheKb) {
+            override fun sizeOf(key: Int, value: Bitmap): Int = value.byteCount / 1024
+        }
+
         repo = BookRepository(this)
         prefsStore = ReaderPrefsStore(this)
         prefs = prefsStore.load()
@@ -118,6 +137,7 @@ class PdfReaderActivity : AppCompatActivity() {
         currentPage = item.currentChapter
 
         bindViews()
+        setupZoomDetectors()
         applyWindowPrefs()
         openPdf(File(item.filePath))
     }
@@ -135,12 +155,40 @@ class PdfReaderActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacksAndMessages(null)
+        pageCache.evictAll()
         try {
             renderer?.close()
             fileDescriptor?.close()
         } catch (_: Exception) {
         }
         super.onDestroy()
+    }
+
+    private fun setupZoomDetectors() {
+        scaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                val next = (zoomScale * detector.scaleFactor).coerceIn(1.0f, 3.0f)
+                zoomScale = next
+                applyZoomTransform()
+                return true
+            }
+        })
+        doubleTapDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                zoomScale = if (zoomScale > 1.2f) 1.0f else 2.0f
+                if (zoomScale <= 1.01f) panX = 0f
+                applyZoomTransform()
+                return true
+            }
+        })
+    }
+
+    private fun applyZoomTransform() {
+        rvPages.scaleX = zoomScale
+        rvPages.scaleY = zoomScale
+        val maxPan = (rvPages.width * (zoomScale - 1f)) / 2f
+        panX = panX.coerceIn(-maxPan, maxPan)
+        rvPages.translationX = panX
     }
 
     private fun bindViews() {
@@ -185,6 +233,7 @@ class PdfReaderActivity : AppCompatActivity() {
 
         layoutManager = LinearLayoutManager(this)
         rvPages.layoutManager = layoutManager
+        rvPages.setItemViewCacheSize(3)
         rvPages.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 val pos = layoutManager.findFirstVisibleItemPosition()
@@ -195,7 +244,6 @@ class PdfReaderActivity : AppCompatActivity() {
             }
         })
 
-        // Same brightness swipe gesture (left edge OR hold + swipe up/down)
         rvPages.setOnTouchListener { _, ev -> handleTouch(ev) }
     }
 
@@ -236,19 +284,29 @@ class PdfReaderActivity : AppCompatActivity() {
     }
 
     private fun handleTouch(ev: MotionEvent): Boolean {
+        scaleDetector.onTouchEvent(ev)
+        doubleTapDetector.onTouchEvent(ev)
+        if (scaleDetector.isInProgress) {
+            mainHandler.removeCallbacks(longPressBrightnessRunnable)
+            return true
+        }
+
         val w = rvPages.width.coerceAtLeast(1)
         val h = rvPages.height.coerceAtLeast(1)
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = ev.x
                 downY = ev.y
+                lastPanX = ev.x
                 downTime = ev.eventTime
                 movedTooFar = false
                 longPressArmed = false
                 isAdjustingBrightness = false
                 startBrightness = effectiveBrightness()
                 mainHandler.removeCallbacks(longPressBrightnessRunnable)
-                mainHandler.postDelayed(longPressBrightnessRunnable, 220L)
+                if (zoomScale <= 1.05f) {
+                    mainHandler.postDelayed(longPressBrightnessRunnable, 220L)
+                }
                 return false
             }
             MotionEvent.ACTION_MOVE -> {
@@ -257,6 +315,14 @@ class PdfReaderActivity : AppCompatActivity() {
                 if (abs(dx) > touchSlop || abs(dy) > touchSlop) {
                     movedTooFar = true
                     if (!longPressArmed) mainHandler.removeCallbacks(longPressBrightnessRunnable)
+                }
+                // Horizontal panning when zoomed in
+                if (zoomScale > 1.05f) {
+                    val stepX = ev.x - lastPanX
+                    lastPanX = ev.x
+                    panX += stepX * zoomScale
+                    applyZoomTransform()
+                    return false
                 }
                 val leftEdge = downX < w * 0.24f
                 if (!isAdjustingBrightness && leftEdge && abs(dy) > touchSlop && abs(dy) > abs(dx) * 1.15f) {
@@ -283,7 +349,7 @@ class PdfReaderActivity : AppCompatActivity() {
                     mainHandler.postDelayed(hideHudRunnable, 900L)
                     return true
                 }
-                if (ev.actionMasked == MotionEvent.ACTION_UP && ev.eventTime - downTime < 300 && !movedTooFar) {
+                if (ev.actionMasked == MotionEvent.ACTION_UP && ev.eventTime - downTime < 280 && !movedTooFar) {
                     val rx = ev.x / w
                     if (rx in 0.28f..0.72f) {
                         overlayVisible = !overlayVisible
@@ -379,8 +445,15 @@ class PdfReaderActivity : AppCompatActivity() {
         }
 
         override fun onBindViewHolder(holder: PageVH, position: Int) {
+            val cached = pageCache.get(position)
+            if (cached != null && !cached.isRecycled) {
+                holder.iv.setImageBitmap(cached)
+                holder.iv.colorFilter = if (nightInvert) invertFilter else null
+                return
+            }
+
             val r = renderer ?: return
-            val targetW = resources.displayMetrics.widthPixels.coerceAtLeast(720)
+            val targetW = resources.displayMetrics.widthPixels.coerceIn(720, 1440)
             try {
                 r.openPage(position).use { page ->
                     val scale = targetW.toFloat() / page.width.toFloat()
@@ -390,11 +463,17 @@ class PdfReaderActivity : AppCompatActivity() {
                     val canvas = Canvas(bmp)
                     canvas.drawColor(Color.WHITE)
                     page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    pageCache.put(position, bmp)
                     holder.iv.setImageBitmap(bmp)
                     holder.iv.colorFilter = if (nightInvert) invertFilter else null
                 }
             } catch (_: Exception) {
             }
+        }
+
+        override fun onViewRecycled(holder: PageVH) {
+            holder.iv.setImageDrawable(null)
+            super.onViewRecycled(holder)
         }
 
         override fun getItemCount(): Int = pageCount
