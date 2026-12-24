@@ -1201,9 +1201,11 @@ class ReaderActivity : AppCompatActivity() {
         if (prefs.pagedMode) {
             val bodyOpen = Regex("(?is)<body[^>]*>")
             val bodyClose = Regex("(?is)</body>")
-            if (bodyOpen.containsMatchIn(html) && bodyClose.containsMatchIn(html)) {
-                html = bodyOpen.replaceFirst(html) { it.value + "<div id=\"__ebook_wrap\">" }
-                html = bodyClose.replaceFirst(html) { "</div>" + it.value }
+            val openMatch = bodyOpen.find(html)
+            val closeMatch = bodyClose.find(html)
+            if (openMatch != null && closeMatch != null && closeMatch.range.first > openMatch.range.last) {
+                html = html.substring(0, closeMatch.range.first) + "</div>" + html.substring(closeMatch.range.first)
+                html = html.substring(0, openMatch.range.last + 1) + "<div id=\"__ebook_wrap\">" + html.substring(openMatch.range.last + 1)
             } else {
                 html = "<div id=\"__ebook_wrap\">$html</div>"
             }
