@@ -28,6 +28,8 @@ class ReaderPrefsStore(context: Context) {
             brightness = prefs.getFloat("brightness", -1f),
             volumeKeysTurnPage = prefs.getBoolean("volumeKeysTurnPage", true),
             ttsSpeed = prefs.getFloat("ttsSpeed", 1.0f).coerceIn(0.6f, 2.5f),
+            ttsLanguage = prefs.getString("ttsLanguage", "vi-VN") ?: "vi-VN",
+            ttsVoiceName = prefs.getString("ttsVoiceName", "") ?: "",
             stopTtsOnSwipe = prefs.getBoolean("stopTtsOnSwipe", true)
         )
     }
@@ -48,6 +50,8 @@ class ReaderPrefsStore(context: Context) {
             .putFloat("brightness", p.brightness)
             .putBoolean("volumeKeysTurnPage", p.volumeKeysTurnPage)
             .putFloat("ttsSpeed", p.ttsSpeed)
+            .putString("ttsLanguage", p.ttsLanguage)
+            .putString("ttsVoiceName", p.ttsVoiceName)
             .putBoolean("stopTtsOnSwipe", p.stopTtsOnSwipe)
             .apply()
     }

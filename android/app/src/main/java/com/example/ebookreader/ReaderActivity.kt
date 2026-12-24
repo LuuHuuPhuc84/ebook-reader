@@ -760,18 +760,7 @@ class ReaderActivity : AppCompatActivity() {
             Toast.makeText(this, "Đang khởi động giọng đọc…", Toast.LENGTH_SHORT).show()
             tts = TextToSpeech(this) { status ->
                 if (status == TextToSpeech.SUCCESS) {
-                    val vi = Locale("vi", "VN")
-                    val res = tts?.setLanguage(vi)
-                    if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-                        tts?.language = Locale.getDefault()
-                        runOnUiThread {
-                            Toast.makeText(
-                                this,
-                                "Máy chưa cài giọng đọc Tiếng Việt! Vào Cài đặt → Ngôn ngữ → Chuyển văn bản thành giọng nói để tải Tiếng Việt.",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-                    }
+                    applyTtsLanguageAndVoice(showMissingToast = true)
                     tts?.setSpeechRate(ttsSpeed)
                     tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(utteranceId: String?) {}
@@ -928,6 +917,90 @@ class ReaderActivity : AppCompatActivity() {
             @Suppress("DEPRECATION")
             am.abandonAudioFocus(audioFocusListener)
         }
+    }
+
+    private fun applyTtsLanguageAndVoice(showMissingToast: Boolean) {
+        val engine = tts ?: return
+        val locale = if (prefs.ttsLanguage == "auto") {
+            Locale.getDefault()
+        } else {
+            Locale.forLanguageTag(prefs.ttsLanguage)
+        }
+        val res = engine.setLanguage(locale)
+        if (showMissingToast && (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED)) {
+            engine.language = Locale.getDefault()
+            runOnUiThread {
+                Toast.makeText(
+                    this,
+                    "Máy chưa cài gói giọng đọc ${locale.displayLanguage}! Vào Cài đặt → Ngôn ngữ → Chuyển văn bản thành giọng nói để tải thêm.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+        val savedVoice = prefs.ttsVoiceName
+        if (savedVoice.isNotBlank()) {
+            val match = engine.voices?.firstOrNull { it.name == savedVoice }
+            if (match != null) {
+                try {
+                    engine.voice = match
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    private fun showTtsLanguageDialog() {
+        val labels = arrayOf("Tiếng Việt (vi-VN)", "English (en-US)", "中文 (zh-CN)", "日本語 (ja-JP)", "한국어 (ko-KR)", "Theo ngôn ngữ máy")
+        val codes = arrayOf("vi-VN", "en-US", "zh-CN", "ja-JP", "ko-KR", "auto")
+        val checked = codes.indexOf(prefs.ttsLanguage).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("Ngôn ngữ giọng đọc TTS")
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                dialog.dismiss()
+                prefs = prefs.copy(ttsLanguage = codes[which], ttsVoiceName = "")
+                prefsStore.save(prefs)
+                if (ttsReady) applyTtsLanguageAndVoice(showMissingToast = true)
+                Toast.makeText(this, "Đã chọn TTS: ${labels[which]}", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Đóng", null)
+            .show()
+    }
+
+    private fun showTtsVoiceDialog() {
+        val engine = tts
+        if (engine == null || !ttsReady) {
+            Toast.makeText(this, "Hãy bấm nút 🎧 Nghe sách 1 lần để nạp danh sách giọng đọc.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val allVoices = engine.voices?.toList().orEmpty()
+        if (allVoices.isEmpty()) {
+            Toast.makeText(this, "Thiết bị không trả về danh sách giọng đọc.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val targetLang = if (prefs.ttsLanguage == "auto") Locale.getDefault().language else Locale.forLanguageTag(prefs.ttsLanguage).language
+        val matching = allVoices.filter { it.locale.language.equals(targetLang, ignoreCase = true) }
+        val pool = (if (matching.isNotEmpty()) matching else allVoices).sortedBy { it.name }
+        val labels = pool.mapIndexed { idx, v ->
+            val net = if (v.isNetworkConnectionRequired) " (online)" else " (offline)"
+            val mark = if (v.name == prefs.ttsVoiceName) "✓ " else ""
+            "$mark${idx + 1}. ${v.locale.displayName} — ${v.name.substringAfterLast('-')}$net"
+        }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("Chọn giọng đọc (${pool.size})")
+            .setItems(labels) { _, which ->
+                val chosen = pool[which]
+                try {
+                    engine.voice = chosen
+                    prefs = prefs.copy(ttsVoiceName = chosen.name)
+                    prefsStore.save(prefs)
+                    Toast.makeText(this, "Đã đổi sang giọng: ${chosen.name.substringAfterLast('-')}", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(this, "Không đổi được giọng: ${e.message}", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("Đóng", null)
+            .show()
     }
 
     private fun showTtsSpeedDialog() {
@@ -1278,6 +1351,9 @@ class ReaderActivity : AppCompatActivity() {
             prefs = prefs.copy(stopTtsOnSwipe = checked)
             prefsStore.save(prefs)
         }
+
+        view.findViewById<Button>(R.id.btnTtsLang).setOnClickListener { showTtsLanguageDialog() }
+        view.findViewById<Button>(R.id.btnTtsVoice).setOnClickListener { showTtsVoiceDialog() }
 
         swKeepScreenOn.isChecked = prefs.keepScreenOn
         swKeepScreenOn.setOnCheckedChangeListener { _, checked ->

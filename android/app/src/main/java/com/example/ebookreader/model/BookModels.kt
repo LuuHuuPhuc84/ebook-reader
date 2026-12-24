@@ -120,5 +120,7 @@ data class ReaderPrefs(
     val brightness: Float = -1f, // -1 = system default
     val volumeKeysTurnPage: Boolean = true,
     val ttsSpeed: Float = 1.0f,
+    val ttsLanguage: String = "vi-VN", // vi-VN, en-US, zh-CN, ja-JP, ko-KR, auto
+    val ttsVoiceName: String = "",
     val stopTtsOnSwipe: Boolean = true
 )

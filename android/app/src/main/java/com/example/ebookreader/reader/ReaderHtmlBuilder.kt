@@ -331,6 +331,14 @@ object ReaderHtmlBuilder {
             // --- Universal text-node TTS engine (reads EVERY word in ANY HTML structure!) ---
             var ttsSpans = [];
             var ttsSpanIdx = 0;
+            var ttsFlipTimer = null;
+
+            function cancelTtsFlipTimer() {
+                if (ttsFlipTimer) {
+                    clearTimeout(ttsFlipTimer);
+                    ttsFlipTimer = null;
+                }
+            }
 
             function clearTtsHighlight() {
                 var prev = document.querySelectorAll('.__tts_active');
@@ -397,24 +405,50 @@ object ReaderHtmlBuilder {
                     return;
                 }
                 clearTtsHighlight();
+                cancelTtsFlipTimer();
                 var span = ttsSpans[ttsSpanIdx];
                 span.classList.add('__tts_active');
+                var txt = (span.innerText || span.textContent || '').trim();
                 if (paged) {
                     var wrap = document.getElementById('__ebook_wrap');
                     if (wrap) {
-                        var rect = span.getBoundingClientRect();
                         var wrapRect = wrap.getBoundingClientRect();
-                        var targetPage = Math.min(totalPages - 1, Math.max(0, Math.floor((rect.left - wrapRect.left + 4) / pageStride)));
-                        if (targetPage !== curPage) {
-                            curPage = targetPage;
+                        var rects = span.getClientRects ? span.getClientRects() : [];
+                        var firstRect = rects.length > 0 ? rects[0] : span.getBoundingClientRect();
+                        var lastRect = rects.length > 0 ? rects[rects.length - 1] : firstRect;
+                        var firstPage = Math.min(totalPages - 1, Math.max(0, Math.floor((firstRect.left - wrapRect.left + 4) / pageStride)));
+                        var lastPage = Math.min(totalPages - 1, Math.max(0, Math.floor((lastRect.left - wrapRect.left + 4) / pageStride)));
+                        if (firstPage !== curPage) {
+                            curPage = firstPage;
                             setWrapTransform(-curPage * pageStride, true);
+                        }
+                        // Sentence spans across 2 pages -> schedule smooth flip when voice reaches second page!
+                        if (lastPage > firstPage && txt.length > 10) {
+                            var firstPageArea = 0;
+                            var totalArea = 0;
+                            for (var ri = 0; ri < rects.length; ri++) {
+                                var rr = rects[ri];
+                                var w = Math.max(0, rr.width);
+                                totalArea += w;
+                                var rp = Math.floor((rr.left - wrapRect.left + 4) / pageStride);
+                                if (rp <= firstPage) firstPageArea += w;
+                            }
+                            var ratio = totalArea > 0 ? Math.min(0.85, Math.max(0.15, firstPageArea / totalArea)) : 0.5;
+                            // Approximate speech duration (~14 chars/sec at 1.0x)
+                            var estMs = Math.max(900, Math.round((txt.length / (14 * ${prefs.ttsSpeed})) * 1000 * ratio));
+                            ttsFlipTimer = setTimeout(function() {
+                                if (lastPage !== curPage) {
+                                    curPage = lastPage;
+                                    setWrapTransform(-curPage * pageStride, true);
+                                    reportProgress();
+                                }
+                            }, estMs);
                         }
                     }
                 } else {
                     span.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 }
                 reportProgress();
-                var txt = (span.innerText || span.textContent || '').trim();
                 if (window.AndroidReader) window.AndroidReader.onTtsSpeak(txt);
             }
 
@@ -458,6 +492,7 @@ object ReaderHtmlBuilder {
             };
 
             window.__ttsStop = function() {
+                cancelTtsFlipTimer();
                 clearTtsHighlight();
             };
 
