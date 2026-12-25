@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">eBoox Lite</string>
+    <string name="app_name">eBook Lite</string>
     <string name="search_hint">Search by title or author…</string>
     <string name="import_book">Add books (EPUB, MOBI, PRC, PDF, TXT)</string>
     <string name="empty_title">No books yet</string>
@@ -166,7 +166,7 @@
     <string name="tts_voice_title">Select voice (%1$d)</string>
     <string name="tts_voice_changed">Voice set to: %1$s</string>
     <string name="tts_notif_title">Listening: %1$s</string>
-    <string name="tts_notif_text">eBoox Lite is reading aloud</string>
+    <string name="tts_notif_text">eBook Lite is reading aloud</string>
     <string name="tts_notif_prev">Prev</string>
     <string name="tts_notif_stop">Stop</string>
     <string name="tts_notif_next">Next</string>
@@ -209,7 +209,7 @@
     <string name="sync_restore_ok">Restored (%1$d items). Return to library to view!</string>
     <string name="sync_restore_err">Restore failed: %1$s</string>
     <string name="sync_drive_err">Drive sync error: %1$s</string>
-    <string name="sync_feature_1">✓ Creates visible \"eBoox Lite\" folder in My Drive</string>
+    <string name="sync_feature_1">✓ Creates visible \"eBook Lite\" folder in My Drive</string>
     <string name="sync_feature_2">✓ Backs up &amp; downloads books (.epub/.mobi/.prc/.pdf/.txt)</string>
     <string name="sync_feature_3">✓ Syncs reading progress, shelves &amp; bookmarks</string>
     <string name="sync_note_oauth">Note: Direct Google OAuth requires enabling Drive API &amp; adding APK SHA-1 in Google Cloud Console (package: com.example.ebookreader). Or use instant ZIP backup below.</string>

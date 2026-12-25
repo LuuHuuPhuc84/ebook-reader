@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">eBoox Lite</string>
+    <string name="app_name">eBook Lite</string>
     <string name="search_hint">Tìm theo tên sách hoặc tác giả…</string>
     <string name="import_book">Thêm sách (EPUB, MOBI, PRC, PDF, TXT)</string>
     <string name="empty_title">Chưa có sách nào</string>
@@ -166,7 +166,7 @@
     <string name="tts_voice_title">Chọn giọng đọc (%1$d)</string>
     <string name="tts_voice_changed">Đã đổi sang giọng: %1$s</string>
     <string name="tts_notif_title">Đang nghe: %1$s</string>
-    <string name="tts_notif_text">eBoox Lite đang đọc thành tiếng</string>
+    <string name="tts_notif_text">eBook Lite đang đọc thành tiếng</string>
     <string name="tts_notif_prev">Trước</string>
     <string name="tts_notif_stop">Dừng</string>
     <string name="tts_notif_next">Sau</string>
@@ -209,7 +209,7 @@
     <string name="sync_restore_ok">Đã khôi phục xong (%1$d mục). Quay lại thư viện để xem!</string>
     <string name="sync_restore_err">Khôi phục thất bại: %1$s</string>
     <string name="sync_drive_err">Đồng bộ Drive lỗi: %1$s</string>
-    <string name="sync_feature_1">✓ Tự tạo thư mục \"eBoox Lite\" ngay trên Drive</string>
+    <string name="sync_feature_1">✓ Tự tạo thư mục \"eBook Lite\" ngay trên Drive</string>
     <string name="sync_feature_2">✓ Sao lưu &amp; tải file sách (.epub/.mobi/.prc/.pdf/.txt)</string>
     <string name="sync_feature_3">✓ Đồng bộ tiến độ đọc, kệ sách &amp; đánh dấu trang</string>
     <string name="sync_note_oauth">Lưu ý: Đăng nhập Google OAuth cần bật Drive API &amp; thêm SHA-1 của APK trên Google Cloud Console (package: com.example.ebookreader). Nếu muốn sao lưu ngay không cần cấu hình, dùng mục bên dưới.</string>

@@ -119,7 +119,7 @@ class TtsService : Service() {
     private fun acquireWakeLock() {
         if (wakeLock?.isHeld == true) return
         val pm = getSystemService(POWER_SERVICE) as? PowerManager ?: return
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "eBooxLite::TtsWakeLock").apply {
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "eBookLite::TtsWakeLock").apply {
             acquire(2 * 60 * 60 * 1000L)
         }
     }

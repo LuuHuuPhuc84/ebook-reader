@@ -162,13 +162,13 @@ class SyncActivity : AppCompatActivity() {
         btnBackupProgress.setOnClickListener {
             pendingIncludeBooks = false
             val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
-            createBackupLauncher.launch("eboox_progress_$stamp.zip")
+            createBackupLauncher.launch("ebook_progress_$stamp.zip")
         }
 
         btnBackupFull.setOnClickListener {
             pendingIncludeBooks = true
             val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
-            createBackupLauncher.launch("eboox_full_$stamp.zip")
+            createBackupLauncher.launch("ebook_full_$stamp.zip")
         }
 
         btnRestoreBackup.setOnClickListener {

@@ -270,12 +270,12 @@ class SyncManager(private val context: Context) {
 
     /**
      * Direct Google Drive API v3 sync using a VISIBLE folder:
-     *   My Drive / eBoox Lite /
+     *   My Drive / eBook Lite /
      *     - ebook_reader_state.json (metadata, shelves, progress, bookmarks)
      *     - books / <bookId>.<ext> (actual epub/mobi/prc files)
      */
     fun syncWithGoogleDrive(accessToken: String): SyncResult {
-        val rootFolderId = findOrCreateFolder(accessToken, "eBoox Lite", parentId = null)
+        val rootFolderId = findOrCreateFolder(accessToken, "eBook Lite", parentId = null)
         val booksFolderId = findOrCreateFolder(accessToken, "books", parentId = rootFolderId)
         val stateFileName = "ebook_reader_state.json"
 
@@ -361,7 +361,7 @@ class SyncManager(private val context: Context) {
         return SyncResult(
             uploadedBooks = uploadedCount,
             mergedProgress = merged,
-            message = "Đồng bộ xong thư mục \"eBoox Lite\" trên Drive! ($total cuốn, tải lên +$uploadedCount, tải về +$downloadedCount)"
+            message = "Synced \"eBook Lite\" folder on Drive! ($total books, ↑$uploadedCount, ↓$downloadedCount)"
         )
     }
 
@@ -520,7 +520,7 @@ class SyncManager(private val context: Context) {
     }
 
     private fun createFileInFolder(token: String, name: String, parentId: String, contentType: String, bytes: ByteArray) {
-        val boundary = "===eboox_lite_${System.currentTimeMillis()}==="
+        val boundary = "===ebook_lite_${System.currentTimeMillis()}==="
         val url = URL("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart")
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
