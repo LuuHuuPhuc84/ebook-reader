@@ -66,6 +66,7 @@ Output: `android/app/build/outputs/apk/debug/app-debug.apk` (published as `ebook
 - **Đa ngôn ngữ:** Hỗ trợ đầy đủ **Tiếng Việt** và **English** (đổi ngay trong menu **`🌐 Language / Ngôn ngữ`**).
 - **Đồng bộ Google Drive:** Xem hướng dẫn cấu hình 1 lần tại [GOOGLE_DRIVE_SETUP.md](GOOGLE_DRIVE_SETUP.md), hoặc dùng ngay nút **Sao lưu / Khôi phục `.zip`**.
 
-## License
+## License & Privacy
 
-Licensed under the [MIT License](LICENSE).
+- Licensed under the [MIT License](LICENSE).
+- Privacy Policy: [PRIVACY.md](PRIVACY.md).

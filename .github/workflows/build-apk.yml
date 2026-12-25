@@ -27,11 +27,32 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build Debug APK
+      - name: Build APK (Signed if Keystore Secrets Configured)
         working-directory: android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           gradle assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/ebook-lite.apk
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ]; then
+            echo "=== Signing APK with fixed keystore ==="
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+            "$BUILD_TOOLS/zipalign" -f 4 app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/ebook-lite-aligned.apk
+            "$BUILD_TOOLS/apksigner" sign \
+              --ks "$RUNNER_TEMP/release.jks" \
+              --ks-key-alias "$KEY_ALIAS" \
+              --ks-pass "env:KEYSTORE_PASSWORD" \
+              --key-pass "env:KEY_PASSWORD" \
+              --out app/build/outputs/apk/debug/ebook-lite.apk \
+              app/build/outputs/apk/debug/ebook-lite-aligned.apk
+            rm -f "$RUNNER_TEMP/release.jks" app/build/outputs/apk/debug/ebook-lite-aligned.apk
+          else
+            echo "=== Using default debug keystore (add KEYSTORE_* secrets for permanent SHA-1) ==="
+          fi
           echo "=== APK SHA-1 (for Google Cloud OAuth) ==="
           keytool -printcert -jarfile app/build/outputs/apk/debug/ebook-lite.apk | grep -E "SHA1:|SHA256:" || true
 
