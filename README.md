@@ -40,7 +40,7 @@ A lightweight, ad-free, offline-first **Android e-book reader** supporting **EPU
   - Option to hide read books from the main list, reset progress to 0%, edit title/author, export bookmarks as Markdown.
 - **Multi-Account Sync & Backup:**
   - Isolated local profiles per Google account (`AccountStore`).
-  - Direct sync to a visible **`My Drive / eBoox Lite`** folder (`drive.file` scope) — see [GOOGLE_DRIVE_SETUP.md](GOOGLE_DRIVE_SETUP.md) for the one-time OAuth setup.
+  - Direct sync to a visible **`My Drive / eBoox Lite`** folder (`drive.file` scope) — just tap the cloud icon and sign in with Google.
   - Instant **ZIP backup & restore** (progress-only or full with book files) — works immediately without any Google Cloud configuration.
 - **Full Bilingual UI:** Complete **English** (default) and **Tiếng Việt** (`values-vi/strings.xml`) with an in-app language switcher (`🌐 Language / Ngôn ngữ`).
 
@@ -64,7 +64,7 @@ Output: `android/app/build/outputs/apk/debug/app-debug.apk` (published as `ebook
 - **Cử chỉ nhanh:** Vuốt cạnh trái / giữ giữa để chỉnh độ sáng; kéo/thu 2 ngón đổi cỡ chữ; vuốt trái/phải lật trang; giữ mép màn hình để chọn/copy chữ; nút âm lượng lật trang khi tắt TTS (và chỉnh âm lượng khi đang nghe TTS).
 - **Nghe sách TTS thông minh:** Bắt đầu từ đúng câu đang hiển thị, tô vàng chạy theo từng câu, tự lật trang khi câu vắt qua 2 trang, chạy nền có nút Trước/Dừng/Sau, chọn ngôn ngữ & giọng đọc, hẹn giờ tắt, tự dừng khi vuốt tay / rút tai nghe / có cuộc gọi.
 - **Đa ngôn ngữ:** Hỗ trợ đầy đủ **Tiếng Việt** và **English** (đổi ngay trong menu **`🌐 Language / Ngôn ngữ`**).
-- **Đồng bộ Google Drive:** Xem hướng dẫn cấu hình 1 lần tại [GOOGLE_DRIVE_SETUP.md](GOOGLE_DRIVE_SETUP.md), hoặc dùng ngay nút **Sao lưu / Khôi phục `.zip`**.
+- **Đồng bộ Google Drive:** Bấm biểu tượng **☁** để đăng nhập Google và đồng bộ trực tiếp vào thư mục **`My Drive / eBoox Lite`**, hoặc dùng nút **Sao lưu / Khôi phục `.zip`**.
 
 ## License & Privacy
 
