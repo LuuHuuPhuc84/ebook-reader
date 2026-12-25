@@ -66,6 +66,11 @@ Output: `android/app/build/outputs/apk/debug/app-debug.apk` (published as `ebook
 - **Đa ngôn ngữ:** Hỗ trợ đầy đủ **Tiếng Việt** và **English** (đổi ngay trong menu **`🌐 Language / Ngôn ngữ`**).
 - **Đồng bộ Google Drive:** Bấm biểu tượng **☁** để đăng nhập Google và đồng bộ trực tiếp vào thư mục **`My Drive / eBoox Lite`**, hoặc dùng nút **Sao lưu / Khôi phục `.zip`**.
 
+## Disclaimer / Miễn trừ trách nhiệm
+
+- **EN:** This app is solely a local e-book reader tool. It does not host, store, or distribute any books or copyrighted content; users are solely responsible for the files they import.
+- **VI:** Ứng dụng chỉ là công cụ đọc file cục bộ, không lưu trữ hay phân phối sách; người dùng tự chịu trách nhiệm với các file họ nhập vào.
+
 ## License & Privacy
 
 - Licensed under the [MIT License](LICENSE).
