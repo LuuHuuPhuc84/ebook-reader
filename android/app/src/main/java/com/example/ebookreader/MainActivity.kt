@@ -73,11 +73,11 @@ class MainActivity : AppCompatActivity() {
     private var activeShelfTitle: String? = null
     private var sortMode = SortMode.RECENT
 
-    private enum class SortMode(val label: String) {
-        RECENT("Đọc gần đây"),
-        ADDED("Mới thêm"),
-        TITLE("Tên sách (A-Z)"),
-        PROGRESS("Tiến độ đọc")
+    private enum class SortMode(val labelRes: Int) {
+        RECENT(R.string.sort_recent),
+        ADDED(R.string.sort_added),
+        TITLE(R.string.sort_title),
+        PROGRESS(R.string.sort_progress)
     }
 
     private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -225,13 +225,15 @@ class MainActivity : AppCompatActivity() {
         btnSort.setOnClickListener { v ->
             val popup = PopupMenu(this, v)
             SortMode.values().forEachIndexed { idx, mode ->
-                val title = if (mode == sortMode) "✓ ${mode.label}" else mode.label
+                val label = getString(mode.labelRes)
+                val title = if (mode == sortMode) "✓ $label" else label
                 popup.menu.add(0, idx, idx, title)
             }
-            popup.menu.add(1, 98, 98, if (hideFinishedInMain) "✓ Ẩn sách đã đọc" else "Ẩn sách đã đọc")
-            popup.menu.add(1, 99, 99, "＋ Tạo kệ sách mới")
-            popup.menu.add(1, 100, 100, "＋ Thêm sách (.epub/.mobi/.prc/.pdf/.txt)")
-            popup.menu.add(1, 101, 101, "🌐 Ngôn ngữ / Language")
+            val hideLabel = getString(R.string.menu_hide_finished)
+            popup.menu.add(1, 98, 98, if (hideFinishedInMain) "✓ $hideLabel" else hideLabel)
+            popup.menu.add(1, 99, 99, getString(R.string.menu_new_shelf))
+            popup.menu.add(1, 100, 100, getString(R.string.menu_add_books))
+            popup.menu.add(1, 101, 101, getString(R.string.menu_app_language))
             popup.setOnMenuItemClickListener { item ->
                 when (item.itemId) {
                     98 -> {
@@ -288,14 +290,14 @@ class MainActivity : AppCompatActivity() {
                 if (importedCount > 0) {
                     Toast.makeText(
                         this,
-                        if (importedCount == 1) "Đã thêm: ${firstBook?.title}" else "Đã thêm $importedCount cuốn sách",
+                        if (importedCount == 1) getString(R.string.book_imported_one, firstBook?.title ?: "") else getString(R.string.book_imported_many, importedCount),
                         Toast.LENGTH_SHORT
                     ).show()
                     if (openFirstWhenDone && firstBook != null) {
                         openBook(firstBook!!)
                     }
                 } else {
-                    Toast.makeText(this, lastError ?: "Không thêm được file đã chọn.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, lastError ?: getString(R.string.book_import_failed), Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -326,7 +328,7 @@ class MainActivity : AppCompatActivity() {
         // Filter bar
         if (activeShelfKey != null && currentTab == 0) {
             filterBar.visibility = View.VISIBLE
-            tvFilterLabel.text = "Kệ: $activeShelfTitle"
+            tvFilterLabel.text = getString(R.string.shelf_filter_prefix, activeShelfTitle ?: "")
         } else {
             filterBar.visibility = View.GONE
         }
@@ -386,21 +388,21 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildShelves(): List<ShelfRow> {
         val rows = mutableListOf<ShelfRow>()
-        rows.add(ShelfRow("READING", "Đang đọc", allBooks.count { !it.isFinished && it.overallProgress > 0 }, Color.parseColor("#FF3B5C")))
-        rows.add(ShelfRow("UNREAD", "Chưa đọc", allBooks.count { !it.isFinished && it.overallProgress == 0 }, Color.parseColor("#6B7280")))
-        rows.add(ShelfRow("FINISHED", "Sách đã đọc", allBooks.count { it.isFinished }, Color.parseColor("#059669")))
-        rows.add(ShelfRow("FMT_EPUB", "Định dạng EPUB", allBooks.count { it.format.equals("EPUB", true) }, Color.parseColor("#2563EB")))
-        rows.add(ShelfRow("FMT_MOBI", "Định dạng MOBI", allBooks.count { it.format.equals("MOBI", true) }, Color.parseColor("#7C3AED")))
-        rows.add(ShelfRow("FMT_PRC", "Định dạng PRC", allBooks.count { it.format.equals("PRC", true) }, Color.parseColor("#D97706")))
-        rows.add(ShelfRow("FMT_PDF", "Định dạng PDF", allBooks.count { it.format.equals("PDF", true) }, Color.parseColor("#DC2626")))
-        rows.add(ShelfRow("FMT_TXT", "Định dạng TXT", allBooks.count { it.format.equals("TXT", true) }, Color.parseColor("#0D9488")))
+        rows.add(ShelfRow("READING", getString(R.string.shelf_reading), allBooks.count { !it.isFinished && it.overallProgress > 0 }, Color.parseColor("#FF3B5C")))
+        rows.add(ShelfRow("UNREAD", getString(R.string.shelf_unread), allBooks.count { !it.isFinished && it.overallProgress == 0 }, Color.parseColor("#6B7280")))
+        rows.add(ShelfRow("FINISHED", getString(R.string.shelf_finished), allBooks.count { it.isFinished }, Color.parseColor("#059669")))
+        rows.add(ShelfRow("FMT_EPUB", getString(R.string.shelf_fmt_epub), allBooks.count { it.format.equals("EPUB", true) }, Color.parseColor("#2563EB")))
+        rows.add(ShelfRow("FMT_MOBI", getString(R.string.shelf_fmt_mobi), allBooks.count { it.format.equals("MOBI", true) }, Color.parseColor("#7C3AED")))
+        rows.add(ShelfRow("FMT_PRC", getString(R.string.shelf_fmt_prc), allBooks.count { it.format.equals("PRC", true) }, Color.parseColor("#D97706")))
+        rows.add(ShelfRow("FMT_PDF", getString(R.string.shelf_fmt_pdf), allBooks.count { it.format.equals("PDF", true) }, Color.parseColor("#DC2626")))
+        rows.add(ShelfRow("FMT_TXT", getString(R.string.shelf_fmt_txt), allBooks.count { it.format.equals("TXT", true) }, Color.parseColor("#0D9488")))
 
         val customShelves = repo.loadCustomShelves()
         for (name in customShelves) {
             val count = allBooks.count { it.shelfName.equals(name, ignoreCase = true) }
             rows.add(ShelfRow("CUSTOM:$name", name, count, Color.parseColor("#EC4899"), isCustom = true))
         }
-        rows.add(ShelfRow("ADD_SHELF", "＋ Tạo kệ sách mới", customShelves.size, Color.parseColor("#FF6B6B")))
+        rows.add(ShelfRow("ADD_SHELF", getString(R.string.shelf_add_row), customShelves.size, Color.parseColor("#FF6B6B")))
         return rows
     }
 
@@ -427,13 +429,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun showBookMenu(book: BookItem, anchor: View) {
         val popup = PopupMenu(this, anchor)
-        popup.menu.add(0, 1, 1, "Đọc sách")
-        popup.menu.add(0, 2, 2, "Chuyển vào kệ sách")
-        popup.menu.add(0, 3, 3, "Sửa tên / tác giả")
-        popup.menu.add(0, 4, 4, if (book.isFinished) "Chuyển lại chưa đọc" else "Đánh dấu đã đọc")
-        popup.menu.add(0, 7, 7, "Đọc lại từ đầu (0%)")
-        popup.menu.add(0, 5, 5, "Thông tin file")
-        popup.menu.add(0, 6, 6, "Xóa khỏi thư viện")
+        popup.menu.add(0, 1, 1, getString(R.string.book_menu_read))
+        popup.menu.add(0, 2, 2, getString(R.string.book_menu_shelf))
+        popup.menu.add(0, 3, 3, getString(R.string.book_menu_edit))
+        popup.menu.add(0, 4, 4, if (book.isFinished) getString(R.string.book_menu_mark_unread) else getString(R.string.book_menu_mark_read))
+        popup.menu.add(0, 7, 7, getString(R.string.book_menu_reset))
+        popup.menu.add(0, 5, 5, getString(R.string.book_menu_info))
+        popup.menu.add(0, 6, 6, getString(R.string.book_menu_delete))
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> openBook(book)
@@ -446,7 +448,7 @@ class MainActivity : AppCompatActivity() {
                 7 -> {
                     repo.resetBookProgress(book.id)
                     reloadData()
-                    Toast.makeText(this, "Đã đặt lại tiến độ về 0%", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getString(R.string.book_reset_done), Toast.LENGTH_SHORT).show()
                 }
                 5 -> showBookInfoDialog(book)
                 6 -> confirmDeleteBook(book)
@@ -458,29 +460,29 @@ class MainActivity : AppCompatActivity() {
 
     private fun showCreateShelfDialog() {
         val input = EditText(this).apply {
-            hint = "Ví dụ: Tiểu thuyết, Kiếm hiệp, Yêu thích…"
+            hint = getString(R.string.dialog_create_shelf_hint)
             setPadding(48, 32, 48, 24)
         }
         AlertDialog.Builder(this)
-            .setTitle("Tạo kệ sách mới")
+            .setTitle(getString(R.string.dialog_create_shelf_title))
             .setView(input)
-            .setPositiveButton("Tạo") { _, _ ->
+            .setPositiveButton(getString(R.string.common_create)) { _, _ ->
                 val name = input.text.toString().trim()
                 if (name.isNotEmpty()) {
                     repo.addCustomShelf(name)
                     reloadData()
-                    Toast.makeText(this, "Đã tạo kệ \"$name\"", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getString(R.string.toast_shelf_created, name), Toast.LENGTH_SHORT).show()
                 }
             }
-            .setNegativeButton("Hủy", null)
+            .setNegativeButton(getString(R.string.common_cancel), null)
             .show()
     }
 
     private fun confirmDeleteShelf(name: String) {
         AlertDialog.Builder(this)
-            .setTitle("Xóa kệ sách?")
-            .setMessage("Xóa kệ \"$name\"? Sách trong kệ vẫn được giữ nguyên trong thư viện.")
-            .setPositiveButton("Xóa") { _, _ ->
+            .setTitle(getString(R.string.dialog_delete_shelf_title))
+            .setMessage(getString(R.string.dialog_delete_shelf_msg, name))
+            .setPositiveButton(getString(R.string.common_delete)) { _, _ ->
                 repo.deleteCustomShelf(name)
                 if (activeShelfKey == "CUSTOM:$name") {
                     activeShelfKey = null
@@ -488,19 +490,19 @@ class MainActivity : AppCompatActivity() {
                 }
                 reloadData()
             }
-            .setNegativeButton("Hủy", null)
+            .setNegativeButton(getString(R.string.common_cancel), null)
             .show()
     }
 
     private fun showAssignShelfDialog(book: BookItem) {
         val shelves = repo.loadCustomShelves()
-        val options = mutableListOf("(Không xếp kệ)")
+        val options = mutableListOf(getString(R.string.shelf_none))
         options.addAll(shelves)
-        options.add("＋ Tạo kệ mới…")
+        options.add(getString(R.string.shelf_create_inline))
         val checked = if (book.shelfName.isBlank()) 0 else (shelves.indexOfFirst { it.equals(book.shelfName, true) } + 1).coerceAtLeast(0)
 
         AlertDialog.Builder(this)
-            .setTitle("Chọn kệ cho \"${book.title}\"")
+            .setTitle(getString(R.string.dialog_assign_shelf_title, book.title))
             .setSingleChoiceItems(options.toTypedArray(), checked) { dialog, which ->
                 dialog.dismiss()
                 when (which) {
@@ -513,11 +515,11 @@ class MainActivity : AppCompatActivity() {
                         val chosen = options[which]
                         repo.assignShelf(book.id, chosen)
                         reloadData()
-                        Toast.makeText(this, "Đã chuyển vào kệ \"$chosen\"", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, getString(R.string.toast_moved_shelf, chosen), Toast.LENGTH_SHORT).show()
                     }
                 }
             }
-            .setNegativeButton("Đóng", null)
+            .setNegativeButton(getString(R.string.common_close), null)
             .show()
     }
 
@@ -527,51 +529,60 @@ class MainActivity : AppCompatActivity() {
             setPadding(48, 24, 48, 8)
         }
         val etTitle = EditText(this).apply {
-            hint = "Tên sách"
+            hint = getString(R.string.dialog_edit_book_name_hint)
             setText(book.title)
         }
         val etAuthor = EditText(this).apply {
-            hint = "Tác giả"
+            hint = getString(R.string.dialog_edit_book_author_hint)
             setText(book.author)
         }
         container.addView(etTitle)
         container.addView(etAuthor)
 
         AlertDialog.Builder(this)
-            .setTitle("Sửa thông tin sách")
+            .setTitle(getString(R.string.dialog_edit_book_title))
             .setView(container)
-            .setPositiveButton("Lưu") { _, _ ->
+            .setPositiveButton(getString(R.string.common_save)) { _, _ ->
                 repo.updateBookMeta(book.id, etTitle.text.toString(), etAuthor.text.toString(), book.shelfName)
                 reloadData()
             }
-            .setNegativeButton("Hủy", null)
+            .setNegativeButton(getString(R.string.common_cancel), null)
             .show()
     }
 
     private fun showBookInfoDialog(book: BookItem) {
         val sizeKb = book.fileSize / 1024.0
         val sizeText = if (sizeKb >= 1024) String.format(Locale.US, "%.2f MB", sizeKb / 1024.0) else String.format(Locale.US, "%.0f KB", sizeKb)
-        val shelf = if (book.shelfName.isBlank()) "Chưa xếp kệ" else book.shelfName
+        val shelf = if (book.shelfName.isBlank()) getString(R.string.info_unshelved) else book.shelfName
         val readMins = book.totalReadingSeconds / 60L
-        val timeText = if (readMins >= 60) "${readMins / 60} giờ ${readMins % 60} phút" else "$readMins phút"
+        val timeText = if (readMins >= 60) {
+            getString(R.string.info_time_hm, readMins / 60, readMins % 60)
+        } else {
+            getString(R.string.info_time_m, readMins)
+        }
         AlertDialog.Builder(this)
             .setTitle(book.title)
             .setMessage(
-                "Tác giả: ${book.author}\n" +
-                    "Định dạng: ${book.format}\n" +
-                    "Kệ sách: $shelf\n" +
-                    "Dung lượng: $sizeText\n" +
-                    "Số chương/phần: ${book.chapterCount}\n" +
-                    "Thời gian đã đọc: $timeText\n" +
-                    "Tiến độ: ${book.overallProgress}% (Chương ${book.currentChapter + 1}/${book.chapterCount})"
+                getString(
+                    R.string.info_body,
+                    book.author,
+                    book.format,
+                    shelf,
+                    sizeText,
+                    book.chapterCount,
+                    timeText,
+                    book.overallProgress,
+                    book.currentChapter + 1,
+                    book.chapterCount
+                )
             )
-            .setPositiveButton("Đọc ngay") { _, _ -> openBook(book) }
-            .setNegativeButton("Đóng", null)
+            .setPositiveButton(getString(R.string.info_read_now)) { _, _ -> openBook(book) }
+            .setNegativeButton(getString(R.string.common_close), null)
             .show()
     }
 
     private fun showAppLanguageDialog() {
-        val labels = arrayOf("Tiếng Việt", "English", "Theo ngôn ngữ máy (System)")
+        val labels = arrayOf("Tiếng Việt", "English", getString(R.string.lang_system))
         val tags = arrayOf("vi", "en", "")
         val cur = AppCompatDelegate.getApplicationLocales().toLanguageTags()
         val checked = when {
@@ -580,7 +591,7 @@ class MainActivity : AppCompatActivity() {
             else -> 2
         }
         AlertDialog.Builder(this)
-            .setTitle("Ngôn ngữ / App Language")
+            .setTitle(getString(R.string.dialog_lang_title))
             .setSingleChoiceItems(labels, checked) { dialog, which ->
                 dialog.dismiss()
                 val locales = if (tags[which].isEmpty()) {
@@ -590,19 +601,19 @@ class MainActivity : AppCompatActivity() {
                 }
                 AppCompatDelegate.setApplicationLocales(locales)
             }
-            .setNegativeButton("Đóng", null)
+            .setNegativeButton(getString(R.string.common_close), null)
             .show()
     }
 
     private fun confirmDeleteBook(book: BookItem) {
         AlertDialog.Builder(this)
-            .setTitle("Xóa sách?")
-            .setMessage("Bạn có chắc muốn xóa \"${book.title}\" khỏi thư viện?")
-            .setPositiveButton("Xóa") { _, _ ->
+            .setTitle(getString(R.string.dialog_delete_book_title))
+            .setMessage(getString(R.string.dialog_delete_book_msg, book.title))
+            .setPositiveButton(getString(R.string.common_delete)) { _, _ ->
                 repo.deleteBook(book.id)
                 reloadData()
             }
-            .setNegativeButton("Hủy", null)
+            .setNegativeButton(getString(R.string.common_cancel), null)
             .show()
     }
 }

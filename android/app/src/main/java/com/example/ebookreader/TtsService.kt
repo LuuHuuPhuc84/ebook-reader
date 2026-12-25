@@ -56,7 +56,7 @@ class TtsService : Service() {
                 onNextChapterRequested?.invoke()
             }
             ACTION_START -> {
-                val title = intent.getStringExtra(EXTRA_TITLE) ?: "Đang đọc sách"
+                val title = intent.getStringExtra(EXTRA_TITLE) ?: getString(R.string.app_name)
                 val bookId = intent.getStringExtra(EXTRA_BOOK_ID)
                 acquireWakeLock()
                 startForeground(NOTIFICATION_ID, buildNotification(title, bookId))
@@ -75,7 +75,7 @@ class TtsService : Service() {
             val nm = getSystemService(NotificationManager::class.java)
             val ch = NotificationChannel(
                 CHANNEL_ID,
-                "Đọc sách giọng nói (TTS)",
+                getString(R.string.tts_channel_name),
                 NotificationManager.IMPORTANCE_LOW
             )
             nm?.createNotificationChannel(ch)
@@ -106,13 +106,13 @@ class TtsService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_headphones)
-            .setContentTitle("Đang nghe: $title")
-            .setContentText("eBoox Lite đang đọc thành tiếng")
+            .setContentTitle(getString(R.string.tts_notif_title, title))
+            .setContentText(getString(R.string.tts_notif_text))
             .setOngoing(true)
             .setContentIntent(openPending)
-            .addAction(android.R.drawable.ic_media_previous, "Trước", serviceAction(ACTION_PREV, 2))
-            .addAction(android.R.drawable.ic_media_pause, "Dừng", serviceAction(ACTION_STOP, 1))
-            .addAction(android.R.drawable.ic_media_next, "Sau", serviceAction(ACTION_NEXT, 3))
+            .addAction(android.R.drawable.ic_media_previous, getString(R.string.tts_notif_prev), serviceAction(ACTION_PREV, 2))
+            .addAction(android.R.drawable.ic_media_pause, getString(R.string.tts_notif_stop), serviceAction(ACTION_STOP, 1))
+            .addAction(android.R.drawable.ic_media_next, getString(R.string.tts_notif_next), serviceAction(ACTION_NEXT, 3))
             .build()
     }
 

@@ -154,7 +154,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
-                    android:text="Cỡ chữ: 18px"
+                    android:text="@string/reader_font_size"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -172,7 +172,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:text="Giãn dòng: 1.15"
+                    android:text="@string/reader_line_height"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -190,7 +190,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:text="Lề trang: 6px"
+                    android:text="@string/reader_margin"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -241,7 +241,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="Mẹo: Vuốt lên/xuống ở cạnh trái hoặc giữ giữa màn hình để chỉnh độ sáng nhanh."
+                    android:text="@string/reader_brightness_tip"
                     android:textColor="@color/text_secondary"
                     android:textSize="11sp" />
 
@@ -341,7 +341,7 @@
                     android:id="@+id/tvTtsSpeedLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Tốc độ giọng đọc: 1.0x"
+                    android:text="@string/reader_tts_speed_label"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -359,7 +359,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    android:text="Hẹn giờ tắt: đang tắt"
+                    android:text="@string/reader_tts_sleep_off"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -468,7 +468,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:text="• Khi đang nghe TTS, nút Tăng/Giảm âm lượng sẽ chỉnh âm lượng giọng đọc.\n• Tự động dừng khi rút tai nghe, mất Bluetooth hoặc có cuộc gọi đến."
+                    android:text="@string/reader_tts_tips"
                     android:textColor="@color/text_secondary"
                     android:textSize="11sp" />
             </LinearLayout>

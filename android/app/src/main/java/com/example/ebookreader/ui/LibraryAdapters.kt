@@ -146,8 +146,13 @@ class ShelfAdapter(
 
     override fun onBindViewHolder(holder: VH, position: Int) {
         val row = items[position]
+        val ctx = holder.itemView.context
         holder.tvTitle.text = row.title
-        holder.tvCount.text = if (row.isCustom) "${row.count} cuốn · nhấn giữ để xóa kệ" else "${row.count} cuốn"
+        holder.tvCount.text = if (row.isCustom) {
+            ctx.getString(R.string.shelf_count_custom, row.count)
+        } else {
+            ctx.getString(R.string.shelf_count_books, row.count)
+        }
         holder.colorDot.background = GradientDrawable().apply {
             cornerRadius = 10f
             setColor(row.color)

@@ -54,7 +54,7 @@ class SyncActivity : AppCompatActivity() {
                 AccountStore.setGoogleAccount(this, email, account.displayName)
                 val migrated = AccountStore.migrateLocalToActiveIfEmpty(this)
                 if (migrated > 0) {
-                    Toast.makeText(this, "Đã chuyển $migrated cuốn sách từ máy vào hồ sơ $email", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getString(R.string.sync_migrated, migrated, email), Toast.LENGTH_SHORT).show()
                 }
             }
             updateAccountUi(account)
@@ -62,32 +62,32 @@ class SyncActivity : AppCompatActivity() {
             runGoogleDriveSync(account)
         } catch (e: ApiException) {
             val msg = if (e.statusCode == 10) {
-                "Lỗi cấu hình OAuth (mã 10): cần thêm SHA-1 của APK vào Google Cloud Console. Bạn có thể dùng mục Sao lưu .zip bên dưới ngay lập tức!"
+                getString(R.string.sync_oauth_err_10)
             } else {
-                "Đăng nhập Google thất bại (mã ${e.statusCode})."
+                getString(R.string.sync_oauth_err, e.statusCode)
             }
             tvSyncStatus.text = msg
-            Toast.makeText(this, "Không đăng nhập được Google (mã ${e.statusCode})", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.sync_oauth_err, e.statusCode), Toast.LENGTH_LONG).show()
         }
     }
 
     private val createBackupLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri == null) return@registerForActivityResult
-        setBusy(true, if (pendingIncludeBooks) "Đang sao lưu kèm file sách…" else "Đang sao lưu tiến độ…")
+        setBusy(true, if (pendingIncludeBooks) getString(R.string.sync_backing_up_full) else getString(R.string.sync_backing_up_prog))
         executor.execute {
             try {
                 var count = 0
                 contentResolver.openOutputStream(uri)?.use { out ->
                     count = syncManager.exportBackupZip(out, pendingIncludeBooks)
                 }
-                saveLastSync("Sao lưu .zip")
+                saveLastSync("ZIP")
                 runOnUiThread {
-                    setBusy(false, "Đã sao lưu thành công ($count mục). Bạn có thể lưu file này lên Google Drive!")
-                    Toast.makeText(this, "Đã tạo bản sao lưu thành công", Toast.LENGTH_SHORT).show()
+                    setBusy(false, getString(R.string.sync_backup_ok, count))
+                    Toast.makeText(this, getString(R.string.sync_backup_ok, count), Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    setBusy(false, "Sao lưu thất bại: ${e.message}")
+                    setBusy(false, getString(R.string.sync_backup_err, e.message ?: ""))
                 }
             }
         }
@@ -95,21 +95,21 @@ class SyncActivity : AppCompatActivity() {
 
     private val restoreBackupLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
-        setBusy(true, "Đang khôi phục dữ liệu…")
+        setBusy(true, getString(R.string.sync_restoring))
         executor.execute {
             try {
                 var restored = 0
                 contentResolver.openInputStream(uri)?.use { input ->
                     restored = syncManager.importBackupZip(input)
                 }
-                saveLastSync("Khôi phục .zip")
+                saveLastSync("ZIP")
                 runOnUiThread {
-                    setBusy(false, "Đã khôi phục xong ($restored mục). Quay lại thư viện để xem!")
-                    Toast.makeText(this, "Khôi phục thành công", Toast.LENGTH_SHORT).show()
+                    setBusy(false, getString(R.string.sync_restore_ok, restored))
+                    Toast.makeText(this, getString(R.string.sync_restore_ok, restored), Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    setBusy(false, "Khôi phục thất bại: ${e.message}")
+                    setBusy(false, getString(R.string.sync_restore_err, e.message ?: ""))
                 }
             }
         }
@@ -155,7 +155,7 @@ class SyncActivity : AppCompatActivity() {
                 AccountStore.switchToLocal(this)
                 updateAccountUi(null)
                 refreshLastSyncText()
-                tvSyncStatus.text = "Đã đăng xuất và quay về hồ sơ cục bộ trên máy (dữ liệu của từng tài khoản vẫn giữ riêng)."
+                tvSyncStatus.text = getString(R.string.sync_signed_out)
             }
         }
 
@@ -187,12 +187,12 @@ class SyncActivity : AppCompatActivity() {
             if (!AccountStore.isSignedIn(this) && !account.email.isNullOrBlank()) {
                 AccountStore.setGoogleAccount(this, account.email!!, account.displayName)
             }
-            tvGoogleAccount.text = "Hồ sơ riêng: $email"
-            btnGoogleSync.text = "Đồng bộ ngay"
+            tvGoogleAccount.text = getString(R.string.sync_profile_google, email)
+            btnGoogleSync.text = getString(R.string.sync_btn_now)
             btnGoogleSignOut.visibility = View.VISIBLE
         } else {
-            tvGoogleAccount.text = "Đang dùng hồ sơ trên máy (chưa đăng nhập Google)"
-            btnGoogleSync.text = "Đăng nhập Google & Đồng bộ"
+            tvGoogleAccount.text = getString(R.string.sync_profile_local)
+            btnGoogleSync.text = getString(R.string.sync_btn_signin)
             btnGoogleSignOut.visibility = View.GONE
         }
     }
@@ -202,7 +202,7 @@ class SyncActivity : AppCompatActivity() {
             tvSyncStatus.text = "Không lấy được thông tin tài khoản Google."
             return
         }
-        setBusy(true, "Đang đồng bộ với Google Drive…")
+        setBusy(true, getString(R.string.sync_in_progress))
         executor.execute {
             try {
                 val token = GoogleAuthUtil.getToken(this, gAccount, "oauth2:$DRIVE_SCOPE")
@@ -214,7 +214,7 @@ class SyncActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    setBusy(false, "Đồng bộ Drive lỗi: ${e.message}")
+                    setBusy(false, getString(R.string.sync_drive_err, e.message ?: ""))
                 }
             }
         }
@@ -240,6 +240,6 @@ class SyncActivity : AppCompatActivity() {
 
     private fun refreshLastSyncText() {
         val last = getSharedPreferences(AccountStore.syncPrefsName(this), MODE_PRIVATE).getString("last_sync", null)
-        tvLastSync.text = if (last != null) "Lần đồng bộ cuối: $last" else "Lần đồng bộ cuối: chưa có"
+        tvLastSync.text = if (last != null) getString(R.string.sync_last_some, last) else getString(R.string.sync_last_none)
     }
 }

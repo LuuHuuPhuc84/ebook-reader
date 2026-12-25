@@ -135,7 +135,7 @@ class PdfReaderActivity : AppCompatActivity() {
         val bookId = intent.getStringExtra(EXTRA_BOOK_ID)
         val item = bookId?.let { repo.getBookById(it) }
         if (item == null || !File(item.filePath).exists()) {
-            Toast.makeText(this, "Không tìm thấy file PDF.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.pdf_not_found), Toast.LENGTH_SHORT).show()
             finish()
             return
         }
@@ -243,7 +243,7 @@ class PdfReaderActivity : AppCompatActivity() {
 
         seekPage.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (fromUser) tvBottomInfo.text = "Trang ${progress + 1} / $pageCount"
+                if (fromUser) tvBottomInfo.text = getString(R.string.pdf_page_label, progress + 1, pageCount)
             }
             override fun onStartTrackingTouch(sb: SeekBar?) {}
             override fun onStopTrackingTouch(sb: SeekBar?) {
@@ -278,7 +278,7 @@ class PdfReaderActivity : AppCompatActivity() {
             rvPages.scrollToPosition(currentPage)
             updatePageLabels()
         } catch (e: Exception) {
-            Toast.makeText(this, "Không mở được PDF: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.pdf_open_error, e.message ?: ""), Toast.LENGTH_LONG).show()
             finish()
         }
     }
@@ -293,14 +293,14 @@ class PdfReaderActivity : AppCompatActivity() {
 
     private fun updatePageLabels() {
         val pct = if (pageCount <= 1) 100 else (((currentPage + 1).toFloat() / pageCount) * 100f).toInt().coerceIn(1, 100)
-        tvFooterPage.text = "Trang ${currentPage + 1} / $pageCount"
+        tvFooterPage.text = getString(R.string.pdf_page_label, currentPage + 1, pageCount)
         tvFooterPercent.text = "$pct%"
-        tvBottomInfo.text = "Trang ${currentPage + 1} / $pageCount · $pct%"
+        tvBottomInfo.text = getString(R.string.pdf_page_progress, currentPage + 1, pageCount, pct)
         seekPage.progress = currentPage
     }
 
     private fun updateNightLabel() {
-        btnNight.text = if (nightInvert) "☀ Chế độ sáng" else "🌙 Chế độ đêm"
+        btnNight.text = if (nightInvert) getString(R.string.pdf_night_on) else getString(R.string.pdf_night_off)
     }
 
     private fun handleTouch(ev: MotionEvent): Boolean {

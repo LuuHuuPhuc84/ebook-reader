@@ -81,7 +81,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="Độ sáng đọc PDF"
+            android:text="@string/pdf_brightness_hint"
             android:textColor="#CCFFFFFF"
             android:textSize="11sp" />
     </LinearLayout>

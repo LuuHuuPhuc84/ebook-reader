@@ -140,7 +140,7 @@ class ReaderActivity : AppCompatActivity() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && ttsPlaying) {
                 stopTts()
-                Toast.makeText(this@ReaderActivity, "Đã ngắt tai nghe — tạm dừng đọc", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@ReaderActivity, getString(R.string.tts_noisy_stop), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -151,7 +151,7 @@ class ReaderActivity : AppCompatActivity() {
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                 if (ttsPlaying) {
                     stopTts()
-                    Toast.makeText(this@ReaderActivity, "Có âm thanh khác / cuộc gọi — đã tạm dừng đọc", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@ReaderActivity, getString(R.string.tts_focus_stop), Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -160,7 +160,7 @@ class ReaderActivity : AppCompatActivity() {
     private val sleepTimerRunnable = Runnable {
         if (ttsPlaying) {
             stopTts()
-            Toast.makeText(this, "Hết giờ hẹn — đã tự dừng đọc sách", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.tts_sleep_expired), Toast.LENGTH_LONG).show()
         }
         sleepTimerMinutes = 0
     }
@@ -214,7 +214,7 @@ class ReaderActivity : AppCompatActivity() {
             allowEdgeSelection = true
             webView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             webView.evaluateJavascript("if (window.__setSelectable) window.__setSelectable(true);", null)
-            Toast.makeText(this, "Đã bật chọn chữ (chạm lại để khóa)", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.select_mode_on), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -271,7 +271,7 @@ class ReaderActivity : AppCompatActivity() {
         val bookId = intent.getStringExtra(EXTRA_BOOK_ID)
         val item = bookId?.let { repo.getBookById(it) }
         if (item == null || !File(item.filePath).exists()) {
-            Toast.makeText(this, "Không tìm thấy file sách.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.book_not_found), Toast.LENGTH_SHORT).show()
             finish()
             return
         }
@@ -545,7 +545,7 @@ class ReaderActivity : AppCompatActivity() {
                 // Stop TTS when user manually swipes/scrolls to read elsewhere
                 if (ttsPlaying && prefs.stopTtsOnSwipe && (abs(dy) > touchSlop * 2.5f || abs(dx) > touchSlop * 2.5f)) {
                     stopTts()
-                    Toast.makeText(this, "Đã dừng đọc thành tiếng", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getString(R.string.tts_stopped_swipe), Toast.LENGTH_SHORT).show()
                 }
                 return false
             }
@@ -639,7 +639,7 @@ class ReaderActivity : AppCompatActivity() {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (fromUser) {
                     val count = (document?.chapterCount ?: 1).coerceAtLeast(1)
-                    tvBottomInfo.text = "Chương ${progress + 1} / $count"
+                    tvBottomInfo.text = getString(R.string.chapter_of, progress + 1, count)
                 }
             }
             override fun onStartTrackingTouch(sb: SeekBar?) {}
@@ -665,7 +665,7 @@ class ReaderActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 runOnUiThread {
                     readerLoading.visibility = View.GONE
-                    Toast.makeText(this, "Không mở được sách: ${e.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, getString(R.string.open_book_error, e.message ?: ""), Toast.LENGTH_LONG).show()
                     finish()
                 }
             }
@@ -698,7 +698,7 @@ class ReaderActivity : AppCompatActivity() {
                 if (currentChapter < count - 1) {
                     loadChapter(currentChapter + 1, 0f)
                 } else {
-                    Toast.makeText(this, "Bạn đã đến cuối sách", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getString(R.string.end_of_book), Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -800,10 +800,10 @@ class ReaderActivity : AppCompatActivity() {
         val count = (document?.chapterCount ?: 1).coerceAtLeast(1)
         val overall = (((currentChapter + currentFraction) / count.toFloat()) * 100f).toInt().coerceIn(0, 100)
         val tocTitle = document?.toc?.lastOrNull { it.chapterIndex <= currentChapter }?.title
-            ?: "Chương ${currentChapter + 1}"
+            ?: getString(R.string.chapter_num, currentChapter + 1)
         tvFooterChapter.text = tocTitle
         tvFooterProgress.text = "$overall%"
-        tvBottomInfo.text = "Chương ${currentChapter + 1}/$count · $overall%"
+        tvBottomInfo.text = getString(R.string.chapter_progress, currentChapter + 1, count, overall)
     }
 
     private fun saveProgress() {
@@ -819,11 +819,11 @@ class ReaderActivity : AppCompatActivity() {
     private fun toggleTts() {
         if (ttsPlaying) {
             stopTts()
-            Toast.makeText(this, "Đã tạm dừng đọc giọng nói", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.tts_paused), Toast.LENGTH_SHORT).show()
             return
         }
         if (tts == null) {
-            Toast.makeText(this, "Đang khởi động giọng đọc…", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.tts_starting), Toast.LENGTH_SHORT).show()
             tts = TextToSpeech(this) { status ->
                 if (status == TextToSpeech.SUCCESS) {
                     applyTtsLanguageAndVoice(showMissingToast = true)
@@ -841,7 +841,7 @@ class ReaderActivity : AppCompatActivity() {
                     runOnUiThread { startTtsForCurrentChapter() }
                 } else {
                     runOnUiThread {
-                        Toast.makeText(this, "Thiết bị chưa hỗ trợ TTS.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, getString(R.string.tts_not_supported), Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -880,7 +880,7 @@ class ReaderActivity : AppCompatActivity() {
         try {
             val svc = Intent(this, TtsService::class.java).apply {
                 action = TtsService.ACTION_START
-                putExtra(TtsService.EXTRA_TITLE, bookItem?.title ?: "Đang đọc sách")
+                putExtra(TtsService.EXTRA_TITLE, bookItem?.title ?: getString(R.string.app_name))
                 putExtra(TtsService.EXTRA_BOOK_ID, bookItem?.id)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -890,7 +890,7 @@ class ReaderActivity : AppCompatActivity() {
             }
         } catch (_: Exception) {
         }
-        Toast.makeText(this, "Đang đọc từ màn hình hiện tại (${String.format(Locale.US, "%.2gx", ttsSpeed)}) • nhấn giữ để đổi tốc độ / hẹn giờ", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, getString(R.string.tts_reading_now, ttsSpeed), Toast.LENGTH_SHORT).show()
         webView.evaluateJavascript("if (window.__ttsStart) window.__ttsStart();", null)
     }
 
@@ -914,7 +914,7 @@ class ReaderActivity : AppCompatActivity() {
             }, 900L)
         } else {
             stopTts()
-            Toast.makeText(this, "Đã đọc xong toàn bộ sách", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.tts_finished_book), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -998,7 +998,7 @@ class ReaderActivity : AppCompatActivity() {
             runOnUiThread {
                 Toast.makeText(
                     this,
-                    "Máy chưa cài gói giọng đọc ${locale.displayLanguage}! Vào Cài đặt → Ngôn ngữ → Chuyển văn bản thành giọng nói để tải thêm.",
+                    getString(R.string.tts_missing_voice, locale.displayLanguage),
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -1016,31 +1016,31 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     private fun showTtsLanguageDialog() {
-        val labels = arrayOf("Tiếng Việt (vi-VN)", "English (en-US)", "中文 (zh-CN)", "日本語 (ja-JP)", "한국어 (ko-KR)", "Theo ngôn ngữ máy")
+        val labels = arrayOf("Tiếng Việt (vi-VN)", "English (en-US)", "中文 (zh-CN)", "日本語 (ja-JP)", "한국어 (ko-KR)", getString(R.string.tts_lang_system))
         val codes = arrayOf("vi-VN", "en-US", "zh-CN", "ja-JP", "ko-KR", "auto")
         val checked = codes.indexOf(prefs.ttsLanguage).coerceAtLeast(0)
         AlertDialog.Builder(this)
-            .setTitle("Ngôn ngữ giọng đọc TTS")
+            .setTitle(getString(R.string.tts_lang_title))
             .setSingleChoiceItems(labels, checked) { dialog, which ->
                 dialog.dismiss()
                 prefs = prefs.copy(ttsLanguage = codes[which], ttsVoiceName = "")
                 prefsStore.save(prefs)
                 if (ttsReady) applyTtsLanguageAndVoice(showMissingToast = true)
-                Toast.makeText(this, "Đã chọn TTS: ${labels[which]}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "${labels[which]}", Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("Đóng", null)
+            .setNegativeButton(getString(R.string.common_close), null)
             .show()
     }
 
     private fun showTtsVoiceDialog() {
         val engine = tts
         if (engine == null || !ttsReady) {
-            Toast.makeText(this, "Hãy bấm nút 🎧 Nghe sách 1 lần để nạp danh sách giọng đọc.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.tts_voice_need_start), Toast.LENGTH_SHORT).show()
             return
         }
         val allVoices = engine.voices?.toList().orEmpty()
         if (allVoices.isEmpty()) {
-            Toast.makeText(this, "Thiết bị không trả về danh sách giọng đọc.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.tts_voice_empty), Toast.LENGTH_SHORT).show()
             return
         }
         val targetLang = if (prefs.ttsLanguage == "auto") Locale.getDefault().language else Locale.forLanguageTag(prefs.ttsLanguage).language
@@ -1053,41 +1053,41 @@ class ReaderActivity : AppCompatActivity() {
         }.toTypedArray()
 
         AlertDialog.Builder(this)
-            .setTitle("Chọn giọng đọc (${pool.size})")
+            .setTitle(getString(R.string.tts_voice_title, pool.size))
             .setItems(labels) { _, which ->
                 val chosen = pool[which]
                 try {
                     engine.voice = chosen
                     prefs = prefs.copy(ttsVoiceName = chosen.name)
                     prefsStore.save(prefs)
-                    Toast.makeText(this, "Đã đổi sang giọng: ${chosen.name.substringAfterLast('-')}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getString(R.string.tts_voice_changed, chosen.name.substringAfterLast('-')), Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
-                    Toast.makeText(this, "Không đổi được giọng: ${e.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "${e.message}", Toast.LENGTH_SHORT).show()
                 }
             }
-            .setNegativeButton("Đóng", null)
+            .setNegativeButton(getString(R.string.common_close), null)
             .show()
     }
 
     private fun showTtsSpeedDialog() {
         val options = arrayOf(
-            "Tốc độ 0.8x (Chậm)",
-            "Tốc độ 1.0x (Chuẩn)",
-            "Tốc độ 1.25x (Khá nhanh)",
-            "Tốc độ 1.5x (Nhanh)",
-            "Tốc độ 2.0x (Rất nhanh)",
-            "⏱ Hẹn giờ tắt: Tắt hẹn giờ",
-            "⏱ Hẹn giờ tắt: 15 phút",
-            "⏱ Hẹn giờ tắt: 30 phút",
-            "⏱ Hẹn giờ tắt: 45 phút",
-            "⏱ Hẹn giờ tắt: 60 phút"
+            "0.8x",
+            "1.0x",
+            "1.25x",
+            "1.5x",
+            "2.0x",
+            "⏱ ${getString(R.string.sleep_off)}",
+            "⏱ 15 min",
+            "⏱ 30 min",
+            "⏱ 45 min",
+            "⏱ 60 min"
         )
         val speeds = floatArrayOf(0.8f, 1.0f, 1.25f, 1.5f, 2.0f)
         val timers = intArrayOf(0, 15, 30, 45, 60)
         val title = if (sleepTimerMinutes > 0) {
-            "Giọng đọc TTS (đang hẹn ${sleepTimerMinutes}p)"
+            getString(R.string.reader_tts_sleep_on, sleepTimerMinutes)
         } else {
-            "Giọng đọc TTS & Hẹn giờ tắt"
+            getString(R.string.reader_tab_tts)
         }
         AlertDialog.Builder(this)
             .setTitle(title)
@@ -1097,16 +1097,16 @@ class ReaderActivity : AppCompatActivity() {
                     tts?.setSpeechRate(ttsSpeed)
                     prefs = prefs.copy(ttsSpeed = ttsSpeed)
                     prefsStore.save(prefs)
-                    Toast.makeText(this, "Đã đặt ${options[i]}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getString(R.string.reader_tts_speed_label, ttsSpeed), Toast.LENGTH_SHORT).show()
                 } else {
                     val mins = timers[i - 5]
                     sleepTimerMinutes = mins
                     mainHandler.removeCallbacks(sleepTimerRunnable)
                     if (mins > 0) {
                         mainHandler.postDelayed(sleepTimerRunnable, mins * 60_000L)
-                        Toast.makeText(this, "Sẽ tự dừng đọc sau $mins phút", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, getString(R.string.tts_sleep_set, mins), Toast.LENGTH_SHORT).show()
                     } else {
-                        Toast.makeText(this, "Đã tắt hẹn giờ đọc sách", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, getString(R.string.tts_sleep_cleared), Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -1116,28 +1116,28 @@ class ReaderActivity : AppCompatActivity() {
     // --- Auto-scroll (cuộn tự động rảnh tay) ---
     private fun cycleAutoScroll() {
         if (prefs.pagedMode) {
-            Toast.makeText(this, "Hãy tắt chế độ Lật trang ngang để dùng Cuộn tự động.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.reader_auto_disable_paged), Toast.LENGTH_SHORT).show()
             return
         }
         autoScrollLevel = (autoScrollLevel + 1) % 4
         mainHandler.removeCallbacks(autoScrollRunnable)
         when (autoScrollLevel) {
             0 -> {
-                btnAutoScroll.text = "Cuộn tự động"
+                btnAutoScroll.text = getString(R.string.reader_auto_scroll)
                 btnAutoScroll.setTextColor(Color.parseColor("#E5E7EB"))
             }
             1 -> {
-                btnAutoScroll.text = "Cuộn: Chậm"
+                btnAutoScroll.text = getString(R.string.reader_auto_slow)
                 btnAutoScroll.setTextColor(Color.parseColor("#FFD166"))
                 mainHandler.post(autoScrollRunnable)
             }
             2 -> {
-                btnAutoScroll.text = "Cuộn: Vừa"
+                btnAutoScroll.text = getString(R.string.reader_auto_med)
                 btnAutoScroll.setTextColor(Color.parseColor("#FFD166"))
                 mainHandler.post(autoScrollRunnable)
             }
             else -> {
-                btnAutoScroll.text = "Cuộn: Nhanh"
+                btnAutoScroll.text = getString(R.string.reader_auto_fast)
                 btnAutoScroll.setTextColor(Color.parseColor("#FF6B6B"))
                 mainHandler.post(autoScrollRunnable)
             }
@@ -1147,20 +1147,20 @@ class ReaderActivity : AppCompatActivity() {
     private fun shareBookmarks() {
         val item = bookItem ?: return
         if (bookmarks.isEmpty()) {
-            Toast.makeText(this, "Chưa có trang đánh dấu nào để xuất.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.bookmark_export_empty), Toast.LENGTH_SHORT).show()
             return
         }
-        val sb = StringBuilder("# Đánh dấu & Ghi chú: ${item.title}\n")
-        sb.append("Tác giả: ${item.author}\n\n")
+        val sb = StringBuilder("# ${item.title}\n")
+        sb.append("${item.author}\n\n")
         bookmarks.forEach { bm ->
-            sb.append("- **Chương ${bm.chapterIndex + 1}**: ${bm.label}\n")
+            sb.append("- **${getString(R.string.chapter_num, bm.chapterIndex + 1)}**: ${bm.label}\n")
         }
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "Ghi chú: ${item.title}")
+            putExtra(Intent.EXTRA_SUBJECT, item.title)
             putExtra(Intent.EXTRA_TEXT, sb.toString())
         }
-        startActivity(Intent.createChooser(shareIntent, "Xuất / chia sẻ ghi chú"))
+        startActivity(Intent.createChooser(shareIntent, getString(R.string.bookmark_export_chooser)))
     }
 
     private fun toggleBookmark() {
@@ -1170,11 +1170,11 @@ class ReaderActivity : AppCompatActivity() {
         }
         if (existing != null) {
             bookmarks.remove(existing)
-            Toast.makeText(this, "Đã bỏ đánh dấu trang", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.bookmark_removed), Toast.LENGTH_SHORT).show()
         } else {
             val pct = (currentFraction * 100).toInt()
             val tocTitle = document?.toc?.lastOrNull { it.chapterIndex <= currentChapter }?.title
-                ?: "Chương ${currentChapter + 1}"
+                ?: getString(R.string.chapter_num, currentChapter + 1)
             bookmarks.add(
                 0,
                 BookmarkItem(
@@ -1184,7 +1184,7 @@ class ReaderActivity : AppCompatActivity() {
                     label = "$tocTitle ($pct%)"
                 )
             )
-            Toast.makeText(this, "Đã đánh dấu trang", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.bookmark_added), Toast.LENGTH_SHORT).show()
         }
         repo.saveBookmarks(item.id, bookmarks)
         updateBookmarkIcon()
@@ -1227,9 +1227,9 @@ class ReaderActivity : AppCompatActivity() {
         val panelReading = view.findViewById<LinearLayout>(R.id.panelReading)
         val panelTts = view.findViewById<LinearLayout>(R.id.panelTts)
 
-        settingsTabs.addTab(settingsTabs.newTab().setText("Hiển thị"))
-        settingsTabs.addTab(settingsTabs.newTab().setText("Đọc & Lật"))
-        settingsTabs.addTab(settingsTabs.newTab().setText("Giọng đọc"))
+        settingsTabs.addTab(settingsTabs.newTab().setText(R.string.reader_tab_display))
+        settingsTabs.addTab(settingsTabs.newTab().setText(R.string.reader_tab_reading))
+        settingsTabs.addTab(settingsTabs.newTab().setText(R.string.reader_tab_tts))
         settingsTabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
                 panelDisplay.visibility = if (tab.position == 0) View.VISIBLE else View.GONE
@@ -1274,12 +1274,12 @@ class ReaderActivity : AppCompatActivity() {
 
         val initB = (effectiveBrightness() * 100).toInt().coerceIn(1, 100)
         seekBrightness.progress = initB
-        tvBrightnessLabel.text = "Độ sáng: $initB%"
+        tvBrightnessLabel.text = getString(R.string.reader_brightness_label, initB)
         seekBrightness.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
                 if (fromUser) {
                     val v = p.coerceAtLeast(1) / 100f
-                    tvBrightnessLabel.text = "Độ sáng: ${p.coerceAtLeast(1)}%"
+                    tvBrightnessLabel.text = getString(R.string.reader_brightness_label, p.coerceAtLeast(1))
                     applyBrightness(v, save = false)
                 }
             }
@@ -1307,11 +1307,11 @@ class ReaderActivity : AppCompatActivity() {
         btnFontSans.setOnClickListener { updateAndReload(prefs.copy(font = ReaderFont.SANS)) }
         btnFontMono.setOnClickListener { updateAndReload(prefs.copy(font = ReaderFont.MONO)) }
 
-        tvFontSizeLabel.text = "Cỡ chữ: ${prefs.fontSizeSp}px"
+        tvFontSizeLabel.text = getString(R.string.reader_font_size_label, prefs.fontSizeSp)
         seekFontSize.progress = (prefs.fontSizeSp - 14).coerceIn(0, 18)
         seekFontSize.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
-                if (fromUser) tvFontSizeLabel.text = "Cỡ chữ: ${14 + p}px"
+                if (fromUser) tvFontSizeLabel.text = getString(R.string.reader_font_size_label, 14 + p)
             }
             override fun onStartTrackingTouch(sb: SeekBar?) {}
             override fun onStopTrackingTouch(sb: SeekBar?) {
@@ -1319,12 +1319,12 @@ class ReaderActivity : AppCompatActivity() {
             }
         })
 
-        tvLineHeightLabel.text = String.format(Locale.US, "Giãn dòng: %.2f", prefs.lineHeight)
+        tvLineHeightLabel.text = getString(R.string.reader_line_height_label, prefs.lineHeight)
         seekLineHeight.max = 20
         seekLineHeight.progress = (((prefs.lineHeight - 1.0f) / 0.05f).toInt()).coerceIn(0, 20)
         seekLineHeight.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
-                if (fromUser) tvLineHeightLabel.text = String.format(Locale.US, "Giãn dòng: %.2f", 1.0f + p * 0.05f)
+                if (fromUser) tvLineHeightLabel.text = getString(R.string.reader_line_height_label, 1.0f + p * 0.05f)
             }
             override fun onStartTrackingTouch(sb: SeekBar?) {}
             override fun onStopTrackingTouch(sb: SeekBar?) {
@@ -1332,11 +1332,11 @@ class ReaderActivity : AppCompatActivity() {
             }
         })
 
-        tvMarginLabel.text = "Lề trang: ${prefs.marginDp}px"
+        tvMarginLabel.text = getString(R.string.reader_margin_label, prefs.marginDp)
         seekMargin.progress = (prefs.marginDp - 4).coerceIn(0, 28)
         seekMargin.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
-                if (fromUser) tvMarginLabel.text = "Lề trang: ${4 + p}px"
+                if (fromUser) tvMarginLabel.text = getString(R.string.reader_margin_label, 4 + p)
             }
             override fun onStartTrackingTouch(sb: SeekBar?) {}
             override fun onStopTrackingTouch(sb: SeekBar?) {
@@ -1372,13 +1372,13 @@ class ReaderActivity : AppCompatActivity() {
         }
 
         // TTS Tab controls
-        tvTtsSpeedLabel.text = String.format(Locale.US, "Tốc độ giọng đọc: %.2fx", ttsSpeed)
+        tvTtsSpeedLabel.text = getString(R.string.reader_tts_speed_label, ttsSpeed)
         seekTtsSpeed.progress = (((ttsSpeed - 0.8f) / 0.1f).toInt()).coerceIn(0, 12)
         seekTtsSpeed.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
                 if (fromUser) {
                     val v = 0.8f + p * 0.1f
-                    tvTtsSpeedLabel.text = String.format(Locale.US, "Tốc độ giọng đọc: %.1fx", v)
+                    tvTtsSpeedLabel.text = getString(R.string.reader_tts_speed_label, v)
                 }
             }
             override fun onStartTrackingTouch(sb: SeekBar?) {}
@@ -1393,16 +1393,16 @@ class ReaderActivity : AppCompatActivity() {
         })
 
         fun updateSleepLabel() {
-            tvSleepTimerStatus.text = if (sleepTimerMinutes > 0) "Hẹn giờ tắt: sau $sleepTimerMinutes phút" else "Hẹn giờ tắt: đang tắt"
+            tvSleepTimerStatus.text = if (sleepTimerMinutes > 0) getString(R.string.reader_tts_sleep_on, sleepTimerMinutes) else getString(R.string.reader_tts_sleep_off)
         }
         fun setSleepMinutes(mins: Int) {
             sleepTimerMinutes = mins
             mainHandler.removeCallbacks(sleepTimerRunnable)
             if (mins > 0) {
                 mainHandler.postDelayed(sleepTimerRunnable, mins * 60_000L)
-                Toast.makeText(this, "Sẽ tự dừng đọc sau $mins phút", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.tts_sleep_set, mins), Toast.LENGTH_SHORT).show()
             } else {
-                Toast.makeText(this, "Đã tắt hẹn giờ đọc sách", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.tts_sleep_cleared), Toast.LENGTH_SHORT).show()
             }
             updateSleepLabel()
         }
@@ -1433,7 +1433,7 @@ class ReaderActivity : AppCompatActivity() {
             prefs = prefs.copy(lockOrientation = checked)
             prefsStore.save(prefs)
             applyWindowPrefs()
-            Toast.makeText(this, if (checked) "Đã khoá xoay màn hình" else "Đã mở khoá xoay màn hình", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, if (checked) getString(R.string.toast_lock_on) else getString(R.string.toast_lock_off), Toast.LENGTH_SHORT).show()
         }
 
         swFullScreenCutout.isChecked = prefs.useFullScreenCutout
@@ -1443,7 +1443,7 @@ class ReaderActivity : AppCompatActivity() {
             applyWindowPrefs()
             Toast.makeText(
                 this,
-                if (checked) "Đã bật full màn hình vùng camera" else "Đã cắt vùng từ camera trở lên",
+                if (checked) getString(R.string.toast_cutout_on) else getString(R.string.toast_cutout_off),
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -1476,8 +1476,8 @@ class ReaderActivity : AppCompatActivity() {
         val btnExport = view.findViewById<Button>(R.id.btnExportBookmarks)
         btnExport.setOnClickListener { shareBookmarks() }
 
-        tabLayout.addTab(tabLayout.newTab().setText("Mục lục (${doc.toc.size})"))
-        tabLayout.addTab(tabLayout.newTab().setText("Đánh dấu (${bookmarks.size})"))
+        tabLayout.addTab(tabLayout.newTab().setText(getString(R.string.toc_tab, doc.toc.size)))
+        tabLayout.addTab(tabLayout.newTab().setText(getString(R.string.bookmarks_tab, bookmarks.size)))
 
         var activeTab = 0
         var tocFilter = ""
@@ -1492,7 +1492,7 @@ class ReaderActivity : AppCompatActivity() {
             if (filtered.isEmpty()) {
                 lv.visibility = View.GONE
                 empty.visibility = View.VISIBLE
-                empty.text = if (doc.toc.isEmpty()) "Sách này không có mục lục." else "Không tìm thấy chương khớp."
+                empty.text = if (doc.toc.isEmpty()) getString(R.string.toc_empty) else getString(R.string.toc_no_match)
             } else {
                 lv.visibility = View.VISIBLE
                 empty.visibility = View.GONE
@@ -1536,7 +1536,7 @@ class ReaderActivity : AppCompatActivity() {
                 if (bookmarks.isEmpty()) {
                     lv.visibility = View.GONE
                     empty.visibility = View.VISIBLE
-                    empty.text = "Chưa có trang đánh dấu nào."
+                    empty.text = getString(R.string.bookmarks_empty)
                 } else {
                     lv.visibility = View.VISIBLE
                     empty.visibility = View.GONE
@@ -1571,19 +1571,19 @@ class ReaderActivity : AppCompatActivity() {
     private fun showSearchDialog() {
         val doc = document ?: return
         val input = EditText(this).apply {
-            hint = "Nhập từ khóa cần tìm trong sách…"
+            hint = getString(R.string.search_book_hint)
             setPadding(48, 32, 48, 24)
         }
         AlertDialog.Builder(this)
-            .setTitle("Tìm trong sách")
+            .setTitle(getString(R.string.search_book_title))
             .setView(input)
-            .setPositiveButton("Tìm") { _, _ ->
+            .setPositiveButton(getString(R.string.search_btn)) { _, _ ->
                 val q = input.text.toString().trim()
                 if (q.length < 2) {
-                    Toast.makeText(this, "Vui lòng nhập ít nhất 2 ký tự.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getString(R.string.search_min_chars), Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
-                Toast.makeText(this, "Đang tìm \"$q\"…", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.search_running, q), Toast.LENGTH_SHORT).show()
                 executor.execute {
                     val hits = mutableListOf<Pair<Int, String>>()
                     val qLower = q.lowercase(Locale.ROOT)
@@ -1594,26 +1594,26 @@ class ReaderActivity : AppCompatActivity() {
                             val start = (idx - 35).coerceAtLeast(0)
                             val end = (idx + q.length + 55).coerceAtMost(plain.length)
                             val snippet = plain.substring(start, end)
-                            hits.add(i to "Chương ${i + 1}: …$snippet…")
+                            hits.add(i to "${getString(R.string.chapter_num, i + 1)}: …$snippet…")
                             if (hits.size >= 40) break
                         }
                     }
                     runOnUiThread {
                         if (hits.isEmpty()) {
-                            Toast.makeText(this, "Không tìm thấy \"$q\".", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this, getString(R.string.search_none, q), Toast.LENGTH_SHORT).show()
                         } else {
                             AlertDialog.Builder(this)
-                                .setTitle("Kết quả (${hits.size})")
+                                .setTitle(getString(R.string.search_results, hits.size))
                                 .setItems(hits.map { it.second }.toTypedArray()) { _, which ->
                                     loadChapter(hits[which].first, 0f, highlight = q)
                                 }
-                                .setNegativeButton("Đóng", null)
+                                .setNegativeButton(getString(R.string.common_close), null)
                                 .show()
                         }
                     }
                 }
             }
-            .setNegativeButton("Hủy", null)
+            .setNegativeButton(getString(R.string.common_cancel), null)
             .show()
     }
 
