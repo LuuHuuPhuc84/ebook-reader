@@ -73,8 +73,8 @@
             android:id="@+id/tvPdfBrightnessText"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="☀ 50%"
-            android:textColor="@color/white"
+            android:text="50%"
+            android:textColor="#99FFFFFF"
             android:textSize="18sp"
             android:textStyle="bold" />
 

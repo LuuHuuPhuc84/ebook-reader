@@ -417,7 +417,7 @@ class PdfReaderActivity : AppCompatActivity() {
     private fun showBrightnessHud(value: Float) {
         mainHandler.removeCallbacks(hideHudRunnable)
         val pct = (value * 100).toInt().coerceIn(1, 100)
-        tvBrightnessText.text = "☀ $pct%"
+        tvBrightnessText.text = "$pct%"
         pbBrightness.progress = pct
         brightnessHud.visibility = View.VISIBLE
     }

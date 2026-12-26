@@ -758,7 +758,7 @@ class ReaderActivity : AppCompatActivity() {
     private fun showBrightnessHud(value: Float) {
         mainHandler.removeCallbacks(hideBrightnessHudRunnable)
         val pct = (value * 100).toInt().coerceIn(1, 100)
-        tvBrightnessText.text = "☀ $pct%"
+        tvBrightnessText.text = "$pct%"
         tvHudSubtitle.text = getString(R.string.reader_brightness_hint)
         pbBrightness.progress = pct
         brightnessHud.visibility = View.VISIBLE
@@ -1018,11 +1018,14 @@ class ReaderActivity : AppCompatActivity() {
         }
     }
 
+    private fun darkDialogBuilder(): AlertDialog.Builder =
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+
     private fun showTtsLanguageDialog() {
         val labels = arrayOf("Tiếng Việt (vi-VN)", "English (en-US)", "中文 (zh-CN)", "日本語 (ja-JP)", "한국어 (ko-KR)", getString(R.string.tts_lang_system))
         val codes = arrayOf("vi-VN", "en-US", "zh-CN", "ja-JP", "ko-KR", "auto")
         val checked = codes.indexOf(prefs.ttsLanguage).coerceAtLeast(0)
-        AlertDialog.Builder(this)
+        darkDialogBuilder()
             .setTitle(getString(R.string.tts_lang_title))
             .setSingleChoiceItems(labels, checked) { dialog, which ->
                 dialog.dismiss()
@@ -1055,7 +1058,7 @@ class ReaderActivity : AppCompatActivity() {
             "$mark${idx + 1}. ${v.locale.displayName} — ${v.name.substringAfterLast('-')}$net"
         }.toTypedArray()
 
-        AlertDialog.Builder(this)
+        darkDialogBuilder()
             .setTitle(getString(R.string.tts_voice_title, pool.size))
             .setItems(labels) { _, which ->
                 val chosen = pool[which]
@@ -1092,7 +1095,7 @@ class ReaderActivity : AppCompatActivity() {
         } else {
             getString(R.string.reader_tab_tts)
         }
-        AlertDialog.Builder(this)
+        darkDialogBuilder()
             .setTitle(title)
             .setItems(options) { _, i ->
                 if (i < 5) {
@@ -1292,7 +1295,7 @@ class ReaderActivity : AppCompatActivity() {
         }
 
         fun applySheetTheme(isDark: Boolean) {
-            val bgColor = if (isDark) Color.parseColor("#181A1F") else Color.WHITE
+            val bgColor = if (isDark) Color.parseColor("#14161B") else Color.WHITE
             val primaryText = if (isDark) Color.parseColor("#C8CCD4") else Color.parseColor("#1F2329")
             val secondaryText = if (isDark) Color.parseColor("#8A93A2") else Color.parseColor("#6B7280")
             val btnBg = if (isDark) Color.parseColor("#252830") else Color.parseColor("#F3F4F6")
@@ -1329,7 +1332,7 @@ class ReaderActivity : AppCompatActivity() {
             highlightModeButtons(prefs.scrollMode, isDark)
         }
 
-        applySheetTheme(prefs.theme.isDark)
+        applySheetTheme(true)
 
         val initB = (effectiveBrightness() * 100).toInt().coerceIn(1, 100)
         seekBrightness.progress = initB
@@ -1354,7 +1357,7 @@ class ReaderActivity : AppCompatActivity() {
             prefsStore.save(prefs)
             applyWindowPrefs()
             applyThemeChrome()
-            applySheetTheme(prefs.theme.isDark)
+            applySheetTheme(true)
             loadChapter(currentChapter, currentFraction)
         }
 
@@ -1408,15 +1411,15 @@ class ReaderActivity : AppCompatActivity() {
         swJustify.setOnCheckedChangeListener { _, checked -> updateAndReload(prefs.copy(justify = checked)) }
 
         btnModeVertical.setOnClickListener {
-            highlightModeButtons(ScrollMode.VERTICAL, prefs.theme.isDark)
+            highlightModeButtons(ScrollMode.VERTICAL, true)
             updateAndReload(prefs.copy(scrollMode = ScrollMode.VERTICAL, pagedMode = false))
         }
         btnModePagedH.setOnClickListener {
-            highlightModeButtons(ScrollMode.PAGED_HORIZONTAL, prefs.theme.isDark)
+            highlightModeButtons(ScrollMode.PAGED_HORIZONTAL, true)
             updateAndReload(prefs.copy(scrollMode = ScrollMode.PAGED_HORIZONTAL, pagedMode = true))
         }
         btnModePagedV.setOnClickListener {
-            highlightModeButtons(ScrollMode.VERTICAL_PAGE, prefs.theme.isDark)
+            highlightModeButtons(ScrollMode.VERTICAL_PAGE, true)
             updateAndReload(prefs.copy(scrollMode = ScrollMode.VERTICAL_PAGE, pagedMode = false))
         }
 
@@ -1511,6 +1514,8 @@ class ReaderActivity : AppCompatActivity() {
         val dialog = BottomSheetDialog(this)
         val view = LayoutInflater.from(this).inflate(R.layout.sheet_toc_bookmarks, null)
         dialog.setContentView(view)
+        dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+            ?.setBackgroundColor(Color.parseColor("#14161B"))
         // Prevent swipe-down inside the 2000+ chapter ListView from closing the sheet;
         // only tapping the dimmed area outside (or selecting a chapter / Back) closes it.
         dialog.behavior.isDraggable = false
@@ -1550,7 +1555,13 @@ class ReaderActivity : AppCompatActivity() {
                     val mark = if (it.chapterIndex == currentChapter) "▸ " else ""
                     "$indent$mark${it.title}"
                 }
-                lv.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
+                lv.adapter = object : ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, labels) {
+                    override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+                        val tv = super.getView(position, convertView, parent) as TextView
+                        tv.setTextColor(Color.parseColor("#C8CCD4"))
+                        return tv
+                    }
+                }
                 if (tocFilter.isBlank()) {
                     val curPos = filtered.indexOfLast { it.chapterIndex <= currentChapter }
                     if (curPos >= 0) lv.setSelection((curPos - 2).coerceAtLeast(0))
@@ -1590,7 +1601,13 @@ class ReaderActivity : AppCompatActivity() {
                     lv.visibility = View.VISIBLE
                     empty.visibility = View.GONE
                     val labels = bookmarks.map { "🔖 ${it.label}" }
-                    lv.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
+                    lv.adapter = object : ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, labels) {
+                    override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+                        val tv = super.getView(position, convertView, parent) as TextView
+                        tv.setTextColor(Color.parseColor("#C8CCD4"))
+                        return tv
+                    }
+                }
                     lv.setOnItemClickListener { _, _, i, _ ->
                         val bm = bookmarks[i]
                         dialog.dismiss()
@@ -1621,9 +1638,11 @@ class ReaderActivity : AppCompatActivity() {
         val doc = document ?: return
         val input = EditText(this).apply {
             hint = getString(R.string.search_book_hint)
+            setTextColor(Color.parseColor("#E5E7EB"))
+            setHintTextColor(Color.parseColor("#8A93A2"))
             setPadding(48, 32, 48, 24)
         }
-        AlertDialog.Builder(this)
+        darkDialogBuilder()
             .setTitle(getString(R.string.search_book_title))
             .setView(input)
             .setPositiveButton(getString(R.string.search_btn)) { _, _ ->
@@ -1651,7 +1670,7 @@ class ReaderActivity : AppCompatActivity() {
                         if (hits.isEmpty()) {
                             Toast.makeText(this, getString(R.string.search_none, q), Toast.LENGTH_SHORT).show()
                         } else {
-                            AlertDialog.Builder(this)
+                            darkDialogBuilder()
                                 .setTitle(getString(R.string.search_results, hits.size))
                                 .setItems(hits.map { it.second }.toTypedArray()) { _, which ->
                                     loadChapter(hits[which].first, 0f, highlight = q)

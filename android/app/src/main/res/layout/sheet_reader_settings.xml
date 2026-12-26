@@ -4,7 +4,7 @@
     android:id="@+id/settingsSheetRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@color/white"
+    android:background="#14161B"
     android:orientation="vertical">
 
     <com.google.android.material.tabs.TabLayout
