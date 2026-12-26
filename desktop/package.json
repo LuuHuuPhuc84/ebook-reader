@@ -1,0 +1,34 @@
+{
+  "name": "ebook-lite-desktop",
+  "version": "1.0.0",
+  "description": "eBook Lite - Lightweight offline-first Windows e-book reader (EPUB, MOBI, PRC, PDF, TXT) synced with Android via Google Drive",
+  "main": "main.js",
+  "author": "LuuHuuPhuc84",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable"
+  },
+  "build": {
+    "appId": "com.example.ebookreader.desktop",
+    "productName": "eBook Lite",
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "ebook-lite-windows.exe"
+    }
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  }
+}

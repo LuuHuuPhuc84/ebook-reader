@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>eBook Lite</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- LIBRARY VIEW -->
+  <div id="libraryView" class="view active">
+    <header class="lib-header">
+      <div class="lib-header-top">
+        <div class="brand">
+          <span class="brand-icon">📖</span>
+          <span data-i18n="appName">eBook Lite</span>
+        </div>
+        <div class="header-actions">
+          <input id="searchInput" type="search" data-i18n-placeholder="searchHint" placeholder="Search by title or author…" />
+          <select id="sortSelect" title="Sort"></select>
+          <button id="btnViewToggle" class="icon-btn" title="Grid / List">▦</button>
+          <button id="btnLangToggle" class="icon-btn" title="Language">🌐</button>
+          <button id="btnOpenSync" class="btn-light" data-i18n="sync">Sync & Backup</button>
+          <button id="btnAddBooks" class="btn-accent" data-i18n="addBooks">Add books</button>
+          <input id="fileInput" type="file" multiple accept=".epub,.mobi,.prc,.pdf,.txt" hidden />
+        </div>
+      </div>
+
+      <div id="recentCard" class="recent-card hidden">
+        <div id="recentCover" class="cover-box"></div>
+        <div class="recent-meta">
+          <div class="recent-kicker" data-i18n="recentlyRead">RECENTLY READ</div>
+          <div id="recentTitle" class="recent-title"></div>
+          <div id="recentAuthor" class="recent-author"></div>
+          <div class="progress-track"><div id="recentBar" class="progress-fill"></div></div>
+          <div class="recent-bottom">
+            <span id="recentPercent">0%</span>
+            <button id="btnRecentContinue" class="link-btn" data-i18n="continueReading">CONTINUE ›</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="tab-bar">
+      <button id="tabBooks" class="tab active" data-i18n="tabBooks">Books</button>
+      <button id="tabShelves" class="tab" data-i18n="tabShelves">Shelves</button>
+      <div class="spacer"></div>
+      <label class="hide-fin-label">
+        <input id="chkHideFinished" type="checkbox" checked />
+        <span data-i18n="hideFinished">Hide finished</span>
+      </label>
+    </div>
+
+    <div id="filterBanner" class="filter-banner hidden">
+      <span id="filterBannerText"></span>
+      <button id="btnClearFilter" class="link-btn" data-i18n="showAll">Show all ✕</button>
+    </div>
+
+    <main id="dropZone" class="lib-main">
+      <div id="booksContainer" class="books-grid"></div>
+      <div id="shelvesContainer" class="shelves-list hidden"></div>
+      <div id="emptyState" class="empty-state hidden">
+        <div class="empty-icon">📚</div>
+        <h2 data-i18n="emptyTitle">No books yet</h2>
+        <p data-i18n="emptyDesc">Click "Add books" or drag & drop .epub, .mobi, .prc, .pdf, or .txt files here.</p>
+      </div>
+    </main>
+  </div>
+
+  <!-- READER VIEW -->
+  <div id="readerView" class="view">
+    <div id="readerTopBar" class="reader-topbar">
+      <button id="btnReaderBack" class="icon-btn" title="Back">←</button>
+      <div id="readerBookTitle" class="reader-title"></div>
+      <button id="btnReaderTts" class="icon-btn" title="TTS">🎧</button>
+      <button id="btnReaderSearch" class="icon-btn" title="Search">🔍</button>
+      <button id="btnReaderBookmark" class="icon-btn" title="Bookmark">☆</button>
+      <button id="btnReaderToc" class="icon-btn" title="TOC">☰</button>
+      <button id="btnReaderSettings" class="icon-btn" title="Settings">Aa</button>
+      <button id="btnReaderFullscreen" class="icon-btn" title="Fullscreen">⛶</button>
+    </div>
+
+    <div id="readerStage" class="reader-stage">
+      <div id="ebookViewport" class="ebook-viewport">
+        <div id="ebookWrap" class="ebook-wrap"></div>
+      </div>
+      <iframe id="pdfFrame" class="pdf-frame hidden"></iframe>
+      <button id="navPrevEdge" class="nav-edge left" title="Previous">‹</button>
+      <button id="navNextEdge" class="nav-edge right" title="Next">›</button>
+    </div>
+
+    <div id="readerBottomBar" class="reader-bottombar">
+      <button id="btnPrevChapter" class="icon-btn">⟨</button>
+      <input id="chapterSlider" type="range" min="0" max="0" value="0" />
+      <button id="btnNextChapter" class="icon-btn">⟩</button>
+      <span id="readerStatus" class="reader-status">1/1 · 0%</span>
+    </div>
+  </div>
+
+  <!-- TOC & BOOKMARKS DRAWER -->
+  <div id="tocModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="drawer-panel">
+      <div class="tab-bar">
+        <button id="tocTabBtn" class="tab active" data-i18n="toc">TOC</button>
+        <button id="bmTabBtn" class="tab" data-i18n="bookmarks">Bookmarks</button>
+        <div class="spacer"></div>
+        <button id="btnCloseToc" class="icon-btn dark">✕</button>
+      </div>
+      <input id="tocSearchInput" class="drawer-search" type="search" data-i18n-placeholder="tocSearchHint" placeholder="Quick search chapter…" />
+      <div id="tocList" class="drawer-list"></div>
+    </div>
+  </div>
+
+  <!-- 3-TAB SETTINGS MODAL -->
+  <div id="settingsModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card">
+      <div class="tab-bar">
+        <button id="setTabDisplay" class="tab active" data-i18n="tabDisplay">Display</button>
+        <button id="setTabReading" class="tab" data-i18n="tabReading">Reading</button>
+        <button id="setTabTts" class="tab" data-i18n="tabTts">Speech</button>
+        <div class="spacer"></div>
+        <button id="btnCloseSettings" class="icon-btn dark">✕</button>
+      </div>
+
+      <div id="panelDisplay" class="set-panel">
+        <div class="field-label" data-i18n="theme">Theme</div>
+        <div class="btn-row">
+          <button class="chip theme-btn" data-theme="light" data-i18n="themeLight">Light</button>
+          <button class="chip theme-btn" data-theme="sepia" data-i18n="themeSepia">Sepia</button>
+          <button class="chip theme-btn" data-theme="gray" data-i18n="themeGray">Gray</button>
+          <button class="chip theme-btn" data-theme="dark" data-i18n="themeDark">Dark</button>
+        </div>
+
+        <div class="field-label" data-i18n="font">Font family</div>
+        <div class="btn-row">
+          <button class="chip font-btn" data-font="serif">Serif</button>
+          <button class="chip font-btn" data-font="sans">Sans</button>
+          <button class="chip font-btn" data-font="mono">Mono</button>
+        </div>
+
+        <div class="field-label"><span data-i18n="fontSize">Font size</span>: <strong id="lblFontSize">19px</strong></div>
+        <input id="rngFontSize" type="range" min="14" max="36" value="19" />
+
+        <div class="field-label"><span data-i18n="lineHeight">Line spacing</span>: <strong id="lblLineHeight">1.45</strong></div>
+        <input id="rngLineHeight" type="range" min="1.1" max="2.1" step="0.05" value="1.45" />
+
+        <div class="field-label"><span data-i18n="margin">Margins</span>: <strong id="lblMargin">28px</strong></div>
+        <input id="rngMargin" type="range" min="10" max="90" step="2" value="28" />
+
+        <label class="switch-row">
+          <input id="chkJustify" type="checkbox" checked />
+          <span data-i18n="justify">Justify text</span>
+        </label>
+      </div>
+
+      <div id="panelReading" class="set-panel hidden">
+        <div class="field-label" data-i18n="pageMode">Page layout</div>
+        <div class="btn-row">
+          <button class="chip mode-btn" data-mode="scroll" data-i18n="modeScroll">Scroll</button>
+          <button class="chip mode-btn" data-mode="single" data-i18n="modeSingle">1 Page</button>
+          <button class="chip mode-btn" data-mode="spread" data-i18n="modeSpread">2 Pages</button>
+        </div>
+        <p class="hint" data-i18n="ttsTips"></p>
+      </div>
+
+      <div id="panelTts" class="set-panel hidden">
+        <div class="field-label"><span data-i18n="ttsRate">Speech rate</span>: <strong id="lblTtsRate">1.0x</strong></div>
+        <input id="rngTtsRate" type="range" min="0.7" max="2.0" step="0.1" value="1.0" />
+
+        <div class="field-label" data-i18n="ttsLang">TTS language</div>
+        <select id="selTtsLang" class="full-select">
+          <option value="vi-VN">Tiếng Việt (vi-VN)</option>
+          <option value="en-US">English (en-US)</option>
+          <option value="zh-CN">中文 (zh-CN)</option>
+          <option value="ja-JP">日本語 (ja-JP)</option>
+          <option value="ko-KR">한국어 (ko-KR)</option>
+        </select>
+
+        <div class="field-label" data-i18n="ttsVoice">Voice</div>
+        <select id="selTtsVoice" class="full-select"></select>
+
+        <div class="field-label" data-i18n="ttsSleep">Sleep timer</div>
+        <div class="btn-row">
+          <button class="chip sleep-btn" data-min="0" data-i18n="sleepOff">Off</button>
+          <button class="chip sleep-btn" data-min="15">15m</button>
+          <button class="chip sleep-btn" data-min="30">30m</button>
+          <button class="chip sleep-btn" data-min="60">60m</button>
+        </div>
+
+        <label class="switch-row">
+          <input id="chkStopTtsOnTurn" type="checkbox" checked />
+          <span data-i18n="ttsStopOnTurn">Stop TTS on manual page turn</span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- SYNC & BACKUP MODAL -->
+  <div id="syncModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 data-i18n="syncTitle">Sync & Backup</h3>
+        <button id="btnCloseSync" class="icon-btn dark">✕</button>
+      </div>
+      <div class="set-panel">
+        <p class="hint" data-i18n="syncDesc"></p>
+        <div id="syncAccountText" class="sync-account"></div>
+        <div class="field-label" data-i18n="syncClientId">Google Desktop Client ID</div>
+        <input id="inpClientId" class="full-input" type="text" placeholder="xxxx.apps.googleusercontent.com" />
+        <div class="field-label" data-i18n="syncClientSecret">Client Secret (optional)</div>
+        <input id="inpClientSecret" class="full-input" type="password" placeholder="Optional" />
+        <div class="btn-row mt12">
+          <button id="btnDriveSync" class="btn-accent" data-i18n="syncSignIn">Sign in & Sync</button>
+          <button id="btnDriveSignOut" class="btn-secondary hidden" data-i18n="syncSignOut">Sign out</button>
+        </div>
+        <hr class="sep" />
+        <div class="btn-row">
+          <button id="btnExportJson" class="btn-secondary" data-i18n="syncBackupProgress">Export Progress (.json)</button>
+          <button id="btnImportJson" class="btn-secondary" data-i18n="syncRestoreProgress">Import Progress (.json)</button>
+          <input id="importJsonInput" type="file" accept=".json" hidden />
+        </div>
+        <div id="syncStatusText" class="sync-status"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="i18n.js"></script>
+  <script src="parsers.js"></script>
+  <script src="storage.js"></script>
+  <script src="sync.js"></script>
+  <script src="tts.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
