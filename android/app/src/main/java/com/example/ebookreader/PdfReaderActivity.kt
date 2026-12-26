@@ -69,6 +69,7 @@ class PdfReaderActivity : AppCompatActivity() {
     private var lastPanX = 0f
 
     private lateinit var rvPages: RecyclerView
+    private lateinit var dimOverlay: View
     private lateinit var tvFooterPage: TextView
     private lateinit var tvFooterPercent: TextView
     private lateinit var brightnessHud: LinearLayout
@@ -199,6 +200,7 @@ class PdfReaderActivity : AppCompatActivity() {
 
     private fun bindViews() {
         rvPages = findViewById(R.id.rvPdfPages)
+        dimOverlay = findViewById(R.id.pdfDimOverlay)
         tvFooterPage = findViewById(R.id.tvPdfFooterPage)
         tvFooterPercent = findViewById(R.id.tvPdfFooterPercent)
         brightnessHud = findViewById(R.id.pdfBrightnessHud)
@@ -405,7 +407,7 @@ class PdfReaderActivity : AppCompatActivity() {
     private fun effectiveBrightness(): Float = ReaderChromeHelper.effectiveBrightness(this, prefs)
 
     private fun applyBrightness(value: Float, save: Boolean) {
-        val safe = ReaderChromeHelper.applyBrightness(this, value)
+        val safe = ReaderChromeHelper.applyBrightness(this, value, dimOverlay)
         if (save) {
             prefs = prefs.copy(brightness = safe)
             prefsStore.save(prefs)
@@ -420,7 +422,7 @@ class PdfReaderActivity : AppCompatActivity() {
         brightnessHud.visibility = View.VISIBLE
     }
 
-    private fun applyWindowPrefs() = ReaderChromeHelper.applyWindowPrefs(this, prefs, overlayVisible)
+    private fun applyWindowPrefs() = ReaderChromeHelper.applyWindowPrefs(this, prefs, overlayVisible, dimOverlay)
 
     private fun applySystemBarsVisibility(show: Boolean) = ReaderChromeHelper.applySystemBarsVisibility(this, show)
 

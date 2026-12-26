@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
@@ -105,6 +106,7 @@ class ReaderActivity : AppCompatActivity() {
     private lateinit var tvFooterProgress: TextView
     private lateinit var tvFooterTime: TextView
     private lateinit var readerLoading: ProgressBar
+    private lateinit var dimOverlay: View
     private lateinit var brightnessHud: LinearLayout
     private lateinit var tvBrightnessText: TextView
     private lateinit var tvHudSubtitle: TextView
@@ -324,6 +326,7 @@ class ReaderActivity : AppCompatActivity() {
         tvFooterProgress = findViewById(R.id.tvFooterProgress)
         tvFooterTime = findViewById(R.id.tvFooterTime)
         readerLoading = findViewById(R.id.readerLoading)
+        dimOverlay = findViewById(R.id.dimOverlay)
         brightnessHud = findViewById(R.id.brightnessHud)
         tvBrightnessText = findViewById(R.id.tvBrightnessText)
         tvHudSubtitle = findViewById(R.id.tvHudSubtitle)
@@ -745,7 +748,7 @@ class ReaderActivity : AppCompatActivity() {
     private fun effectiveBrightness(): Float = ReaderChromeHelper.effectiveBrightness(this, prefs)
 
     private fun applyBrightness(value: Float, save: Boolean) {
-        val safe = ReaderChromeHelper.applyBrightness(this, value)
+        val safe = ReaderChromeHelper.applyBrightness(this, value, dimOverlay)
         if (save) {
             prefs = prefs.copy(brightness = safe)
             prefsStore.save(prefs)
@@ -774,7 +777,7 @@ class ReaderActivity : AppCompatActivity() {
         mainHandler.postDelayed(hideBrightnessHudRunnable, 900L)
     }
 
-    private fun applyWindowPrefs() = ReaderChromeHelper.applyWindowPrefs(this, prefs, overlayVisible)
+    private fun applyWindowPrefs() = ReaderChromeHelper.applyWindowPrefs(this, prefs, overlayVisible, dimOverlay)
 
     private fun applyThemeChrome() {
         val bg = Color.parseColor(prefs.theme.bgHex)
@@ -1272,6 +1275,62 @@ class ReaderActivity : AppCompatActivity() {
         val btnSleep60 = view.findViewById<Button>(R.id.btnSleep60)
         val swStopTtsOnSwipe = view.findViewById<SwitchCompat>(R.id.swStopTtsOnSwipe)
 
+        val btnTtsLang = view.findViewById<Button>(R.id.btnTtsLang)
+        val btnTtsVoice = view.findViewById<Button>(R.id.btnTtsVoice)
+        val sheetRoot = view.findViewById<LinearLayout>(R.id.settingsSheetRoot)
+
+        fun highlightModeButtons(mode: ScrollMode, isDark: Boolean) {
+            val active = Color.parseColor("#FF3B5C")
+            val inactive = if (isDark) Color.parseColor("#252830") else Color.parseColor("#F3F4F6")
+            val inactiveText = if (isDark) Color.parseColor("#C8CCD4") else Color.parseColor("#1F2329")
+            btnModeVertical.backgroundTintList = ColorStateList.valueOf(if (mode == ScrollMode.VERTICAL) active else inactive)
+            btnModeVertical.setTextColor(if (mode == ScrollMode.VERTICAL) Color.WHITE else inactiveText)
+            btnModePagedH.backgroundTintList = ColorStateList.valueOf(if (mode == ScrollMode.PAGED_HORIZONTAL) active else inactive)
+            btnModePagedH.setTextColor(if (mode == ScrollMode.PAGED_HORIZONTAL) Color.WHITE else inactiveText)
+            btnModePagedV.backgroundTintList = ColorStateList.valueOf(if (mode == ScrollMode.VERTICAL_PAGE) active else inactive)
+            btnModePagedV.setTextColor(if (mode == ScrollMode.VERTICAL_PAGE) Color.WHITE else inactiveText)
+        }
+
+        fun applySheetTheme(isDark: Boolean) {
+            val bgColor = if (isDark) Color.parseColor("#181A1F") else Color.WHITE
+            val primaryText = if (isDark) Color.parseColor("#C8CCD4") else Color.parseColor("#1F2329")
+            val secondaryText = if (isDark) Color.parseColor("#8A93A2") else Color.parseColor("#6B7280")
+            val btnBg = if (isDark) Color.parseColor("#252830") else Color.parseColor("#F3F4F6")
+            val tabActive = if (isDark) Color.parseColor("#FF5C77") else Color.parseColor("#FF3B5C")
+
+            sheetRoot.setBackgroundColor(bgColor)
+            dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+                ?.setBackgroundColor(bgColor)
+            settingsTabs.setBackgroundColor(bgColor)
+            settingsTabs.setTabTextColors(secondaryText, tabActive)
+            settingsTabs.setSelectedTabIndicatorColor(tabActive)
+
+            listOf(
+                R.id.tvThemeLabel, R.id.tvFontLabel, R.id.tvFontSizeLabel,
+                R.id.tvLineHeightLabel, R.id.tvMarginLabel, R.id.tvBrightnessLabel,
+                R.id.tvScrollModeLabel, R.id.tvTtsSpeedLabel, R.id.tvSleepTimerStatus
+            ).forEach { id ->
+                view.findViewById<TextView>(id)?.setTextColor(primaryText)
+            }
+            listOf(R.id.tvBrightnessTip, R.id.tvTtsTips).forEach { id ->
+                view.findViewById<TextView>(id)?.setTextColor(secondaryText)
+            }
+            listOf(swJustify, swKeepScreenOn, swLockOrientation, swFullScreenCutout, swVolumeKeys, swStopTtsOnSwipe).forEach { sw ->
+                sw.setTextColor(primaryText)
+            }
+            listOf(btnFontSerif, btnFontSans, btnFontMono, btnSleepOff, btnSleep15, btnSleep30, btnSleep60).forEach { btn ->
+                btn.backgroundTintList = ColorStateList.valueOf(btnBg)
+                btn.setTextColor(primaryText)
+            }
+            btnTtsLang.backgroundTintList = ColorStateList.valueOf(Color.parseColor(if (isDark) "#1E293B" else "#EEF2FF"))
+            btnTtsLang.setTextColor(Color.parseColor(if (isDark) "#93C5FD" else "#1E40AF"))
+            btnTtsVoice.backgroundTintList = ColorStateList.valueOf(Color.parseColor(if (isDark) "#3B1D26" else "#FFF0F3"))
+            btnTtsVoice.setTextColor(Color.parseColor(if (isDark) "#FF7A93" else "#FF3B5C"))
+            highlightModeButtons(prefs.scrollMode, isDark)
+        }
+
+        applySheetTheme(prefs.theme.isDark)
+
         val initB = (effectiveBrightness() * 100).toInt().coerceIn(1, 100)
         seekBrightness.progress = initB
         tvBrightnessLabel.text = getString(R.string.reader_brightness_label, initB)
@@ -1295,6 +1354,7 @@ class ReaderActivity : AppCompatActivity() {
             prefsStore.save(prefs)
             applyWindowPrefs()
             applyThemeChrome()
+            applySheetTheme(prefs.theme.isDark)
             loadChapter(currentChapter, currentFraction)
         }
 
@@ -1347,27 +1407,16 @@ class ReaderActivity : AppCompatActivity() {
         swJustify.isChecked = prefs.justify
         swJustify.setOnCheckedChangeListener { _, checked -> updateAndReload(prefs.copy(justify = checked)) }
 
-        fun highlightModeButtons(mode: ScrollMode) {
-            val active = Color.parseColor("#FF3B5C")
-            val inactive = Color.parseColor("#F3F4F6")
-            btnModeVertical.setBackgroundColor(if (mode == ScrollMode.VERTICAL) active else inactive)
-            btnModeVertical.setTextColor(if (mode == ScrollMode.VERTICAL) Color.WHITE else Color.parseColor("#1F2329"))
-            btnModePagedH.setBackgroundColor(if (mode == ScrollMode.PAGED_HORIZONTAL) active else inactive)
-            btnModePagedH.setTextColor(if (mode == ScrollMode.PAGED_HORIZONTAL) Color.WHITE else Color.parseColor("#1F2329"))
-            btnModePagedV.setBackgroundColor(if (mode == ScrollMode.VERTICAL_PAGE) active else inactive)
-            btnModePagedV.setTextColor(if (mode == ScrollMode.VERTICAL_PAGE) Color.WHITE else Color.parseColor("#1F2329"))
-        }
-        highlightModeButtons(prefs.scrollMode)
         btnModeVertical.setOnClickListener {
-            highlightModeButtons(ScrollMode.VERTICAL)
+            highlightModeButtons(ScrollMode.VERTICAL, prefs.theme.isDark)
             updateAndReload(prefs.copy(scrollMode = ScrollMode.VERTICAL, pagedMode = false))
         }
         btnModePagedH.setOnClickListener {
-            highlightModeButtons(ScrollMode.PAGED_HORIZONTAL)
+            highlightModeButtons(ScrollMode.PAGED_HORIZONTAL, prefs.theme.isDark)
             updateAndReload(prefs.copy(scrollMode = ScrollMode.PAGED_HORIZONTAL, pagedMode = true))
         }
         btnModePagedV.setOnClickListener {
-            highlightModeButtons(ScrollMode.VERTICAL_PAGE)
+            highlightModeButtons(ScrollMode.VERTICAL_PAGE, prefs.theme.isDark)
             updateAndReload(prefs.copy(scrollMode = ScrollMode.VERTICAL_PAGE, pagedMode = false))
         }
 

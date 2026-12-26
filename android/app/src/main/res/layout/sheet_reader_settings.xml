@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/settingsSheetRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@color/white"
@@ -33,6 +34,7 @@
                 android:orientation="vertical">
 
                 <TextView
+                    android:id="@+id/tvThemeLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/reader_theme"
@@ -91,14 +93,15 @@
                         android:layout_width="0dp"
                         android:layout_height="40dp"
                         android:layout_weight="1"
-                        android:backgroundTint="#16181D"
+                        android:backgroundTint="#0E0F12"
                         android:text="@string/theme_dark"
                         android:textAllCaps="false"
-                        android:textColor="#D6DAE2"
+                        android:textColor="#8E939C"
                         android:textSize="12sp" />
                 </LinearLayout>
 
                 <TextView
+                    android:id="@+id/tvFontLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
@@ -238,6 +241,7 @@
                     android:thumbTint="@color/brand_primary" />
 
                 <TextView
+                    android:id="@+id/tvBrightnessTip"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
@@ -246,6 +250,7 @@
                     android:textSize="11sp" />
 
                 <TextView
+                    android:id="@+id/tvScrollModeLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
@@ -465,6 +470,7 @@
                 </LinearLayout>
 
                 <TextView
+                    android:id="@+id/tvTtsTips"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"

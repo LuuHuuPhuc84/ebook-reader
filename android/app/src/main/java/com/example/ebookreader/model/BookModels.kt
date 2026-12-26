@@ -78,7 +78,7 @@ enum class ReaderTheme(
     LIGHT("light", "Sáng", "#FFFFFF", "#1F2329", "#2563EB", false),
     SEPIA("sepia", "Sepia", "#F4ECD8", "#433422", "#8B4513", false),
     GRAY("gray", "Xám dịu", "#E6E7EB", "#26292E", "#1D4ED8", false),
-    DARK("dark", "Tối", "#16181D", "#D6DAE2", "#60A5FA", true);
+    DARK("dark", "Tối", "#0E0F12", "#8E939C", "#5B8AD6", true);
 
     companion object {
         fun fromId(id: String?): ReaderTheme = values().firstOrNull { it.id == id } ?: SEPIA

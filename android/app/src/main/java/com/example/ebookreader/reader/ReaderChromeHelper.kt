@@ -15,7 +15,7 @@ import com.example.ebookreader.model.ReaderPrefs
  */
 object ReaderChromeHelper {
 
-    fun applyWindowPrefs(activity: Activity, prefs: ReaderPrefs, overlayVisible: Boolean) {
+    fun applyWindowPrefs(activity: Activity, prefs: ReaderPrefs, overlayVisible: Boolean, dimOverlay: View? = null) {
         val window = activity.window
         if (prefs.keepScreenOn) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -44,6 +44,7 @@ object ReaderChromeHelper {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.setDecorFitsSystemWindows(!prefs.useFullScreenCutout)
         }
+        applyDimOverlay(dimOverlay, prefs.brightness)
         applySystemBarsVisibility(activity, overlayVisible)
     }
 
@@ -81,11 +82,28 @@ object ReaderChromeHelper {
         }
     }
 
-    fun applyBrightness(activity: Activity, value: Float): Float {
+    fun computeDimAlpha(brightness: Float): Float {
+        if (brightness !in 0.01f..1.0f) return 0f
+        return if (brightness < 0.30f) {
+            ((0.30f - brightness) / 0.29f).coerceIn(0f, 1f) * 0.78f
+        } else {
+            0f
+        }
+    }
+
+    fun applyDimOverlay(dimOverlay: View?, brightness: Float) {
+        dimOverlay ?: return
+        val alpha = computeDimAlpha(brightness)
+        dimOverlay.alpha = alpha
+        dimOverlay.visibility = if (alpha > 0.005f) View.VISIBLE else View.GONE
+    }
+
+    fun applyBrightness(activity: Activity, value: Float, dimOverlay: View? = null): Float {
         val safe = value.coerceIn(0.01f, 1.0f)
         val lp = activity.window.attributes
         lp.screenBrightness = safe
         activity.window.attributes = lp
+        applyDimOverlay(dimOverlay, safe)
         return safe
     }
 }

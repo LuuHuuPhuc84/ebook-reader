@@ -40,6 +40,18 @@
             android:textSize="11sp" />
     </LinearLayout>
 
+    <!-- Software night dimmer overlay -->
+    <View
+        android:id="@+id/pdfDimOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0"
+        android:background="#000000"
+        android:clickable="false"
+        android:focusable="false"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
     <!-- Floating brightness HUD -->
     <LinearLayout
         android:id="@+id/pdfBrightnessHud"
